@@ -6,6 +6,9 @@ work on gene *column indices*, so ORA over ~20k sets is one sparse mat-vec.
 """
 from __future__ import annotations
 
+import inspect
+import threading
+
 import numpy as np
 import pandas as pd
 from scipy import sparse, stats
@@ -160,14 +163,54 @@ def rank_test(M: sparse.csr_matrix, rows: np.ndarray, scored: np.ndarray, scores
                          "direction": np.sign(z).astype(int), "hit_genes": hits})
 
 
-def gsea_blitz(signature: pd.Series, library: dict[str, list[str]], min_size: int, max_size: int,
-               permutations: int = 2000, seed: int = 1) -> pd.DataFrame:
-    """Pre-ranked GSEA via blitzGSEA (analytical null; seconds per library)."""
+# blitzGSEA keeps process-wide state (numpy / random seeds, mpmath precision, a cache of null models), so
+# calls are serialised with this lock. LocalGSEA holds it for all databases of one query.
+BLITZ_LOCK = threading.RLock()
+
+
+def _blitz():
+    """Import blitzgsea, repairing its single-process path where needed.
+
+    In blitzgsea 1.3.54 gsea(processes=1) calls estimate_anchor() without its ks_disable argument and
+    fails with a TypeError. The multi-process path works but is not reproducible: the worker processes
+    share one numpy random state and receive the anchors in a varying order (NES differed by up to 0.4
+    between identical runs). The single-process path is reproducible, so it is used, and the missing
+    argument is supplied with the default that gsea() itself uses (False).
+    """
     import blitzgsea as blitz
 
+    fn = blitz.estimate_anchor
+    if not getattr(fn, "_pathwayagent_compat", False):
+        params = inspect.signature(fn).parameters
+        if "ks_disable" in params and params["ks_disable"].default is inspect.Parameter.empty:
+            n_args = len(params)
+
+            def estimate_anchor(*a, **k):
+                if len(a) + len(k) == n_args - 1 and "ks_disable" not in k:
+                    k["ks_disable"] = False
+                return fn(*a, **k)
+
+            estimate_anchor._pathwayagent_compat = True
+            blitz.estimate_anchor = estimate_anchor
+    return blitz
+
+
+def gsea_blitz(signature: pd.Series, library: dict[str, list[str]], min_size: int, max_size: int,
+               permutations: int = 2000, seed: int = 1, fresh: bool = True) -> pd.DataFrame:
+    """Pre-ranked GSEA via blitzGSEA (analytical null), single process, reproducible for a fixed seed.
+
+    fresh=True clears blitzGSEA's cache of null models first, so the result does not depend on what
+    was analysed earlier in the same process. The null model is fitted on set sizes up to the largest set
+    in `library`, so give every set to be tested in one call (local_gsea passes all selected databases
+    together) rather than reusing a null fitted on another library.
+    """
     sig = pd.DataFrame({0: signature.index.values, 1: signature.values.astype(float)})
-    res = blitz.gsea(sig, library, permutations=permutations, min_size=min_size, max_size=max_size,
-                     processes=1, seed=seed, verbose=False, progress=False)
+    with BLITZ_LOCK:
+        blitz = _blitz()
+        if fresh and isinstance(getattr(blitz, "pdf_cache", None), dict):
+            blitz.pdf_cache.clear()
+        res = blitz.gsea(sig, library, permutations=permutations, min_size=min_size, max_size=max_size,
+                         processes=1, seed=seed, verbose=False, progress=False)
     if res is None or len(res) == 0:
         return pd.DataFrame()
     res = res.reset_index().rename(columns={"Term": "set_id", "index": "set_id"})

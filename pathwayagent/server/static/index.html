@@ -164,6 +164,10 @@ Havcr2
           <label class="chk" style="margin-top:10px"><input type="checkbox" id="local"> Local only (never send genes to web services)</label>
           <label for="goi">Genes of interest (highlight only)</label>
           <input type="text" id="goi" placeholder="Tox, Tcf7, Pdcd1">
+          <label for="poi">Pathways of interest (flagged in the consensus table; comma-separated words or phrases)</label>
+          <input type="text" id="poi" placeholder="interferon, exhaustion, T cell receptor">
+          <label for="note">Project note (printed in the report)</label>
+          <textarea id="note" style="min-height:50px" placeholder="optional — for example: CD8 T cells, chronic LCMV, day 30"></textarea>
         </details>
       </div>
     </div>
@@ -261,7 +265,9 @@ async function run(){
     databases:[...document.querySelectorAll('input[name=db]:checked')].map(c=>c.value),
     universe:$('universe').value||null,min_size:+$('min').value,max_size:+$('max').value,alpha:+$('alpha').value,
     deadline_s:+$('deadline').value,local_only:$('local').checked,
-    genes_of_interest:$('goi').value.split(/[\s,;]+/).filter(Boolean)};
+    genes_of_interest:$('goi').value.split(/[\s,;]+/).filter(Boolean),
+    pathways_of_interest:$('poi').value.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean),
+    background_note:$('note').value.trim()||null};
   let res;
   if(f&&f.name.endsWith('.xlsx')){const fd=new FormData();fd.append('file',f);fd.append('params',JSON.stringify(params));
     res=await fetch('/api/v1/jobs/upload',{method:'POST',body:fd});}

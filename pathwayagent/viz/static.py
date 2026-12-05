@@ -2,7 +2,8 @@
 Publication figures (design §10).
 
 Every figure is drawn at its final printed size (<= 7.2 in = Nature double column) with
-9-10 pt Arial text, and written as a vector PDF (editable TrueType text) plus a PNG preview for
+9-10 pt Arial text (or the first installed substitute, see FONT), and written as a vector PDF (editable
+TrueType text) plus a 220-dpi PNG preview for
 the HTML report. Legends are stacked in a single right-hand column.
 
 Colour roles (journal palettes, fixed order; categorical colours always sit next to a text label):
@@ -53,16 +54,30 @@ DB_LABEL = {"GO_BP": "GO Biological Process", "GO_MF": "GO Molecular Function", 
             "DISGENET": "DisGeNET"}
 MLOG_CAP = 8.0        # shared range for every -log10 P encoding
 
+FONT_CANDIDATES = ("Arial", "Helvetica", "Liberation Sans", "Arimo", "Nimbus Sans", "DejaVu Sans")
+
+
+def pick_font(candidates=FONT_CANDIDATES) -> str:
+    """First installed family of the list (Arial where it exists; Liberation Sans and Arimo have the same
+    metrics). Resolved once at import, so matplotlib never searches for a font that is absent."""
+    from matplotlib import font_manager
+    have = {f.name for f in font_manager.fontManager.ttflist}
+    return next((c for c in candidates if c in have), "DejaVu Sans")
+
+
+FONT = pick_font()
+CHAR_W = 0.5 if FONT != "DejaVu Sans" else 0.58       # mean character width / font size, for text-extent estimates
+
 plt.rcParams.update({
-    "font.family": "Arial", "font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9.5,
+    "font.family": FONT, "font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9.5,
     "xtick.labelsize": 9, "ytick.labelsize": 9, "legend.fontsize": 8.5, "legend.title_fontsize": 9,
     "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
     "xtick.major.size": 2.5, "ytick.major.size": 2.5,
     "axes.edgecolor": INK, "axes.labelcolor": INK, "text.color": INK, "xtick.color": INK, "ytick.color": INK,
     "figure.facecolor": "white", "axes.facecolor": "white", "savefig.facecolor": "white",
     "pdf.fonttype": 42, "ps.fonttype": 42, "svg.fonttype": "none",
-    "mathtext.fontset": "custom", "mathtext.rm": "Arial", "mathtext.it": "Arial:italic",
-    "mathtext.bf": "Arial:bold", "mathtext.sf": "Arial", "mathtext.cal": "Arial", "mathtext.default": "regular",
+    "mathtext.fontset": "custom", "mathtext.rm": FONT, "mathtext.it": f"{FONT}:italic",
+    "mathtext.bf": f"{FONT}:bold", "mathtext.sf": FONT, "mathtext.cal": FONT, "mathtext.default": "regular",
     "axes.titleweight": "bold", "axes.titlelocation": "left", "axes.titlepad": 6,
     "savefig.pad_inches": 0.0,
 })
@@ -220,15 +235,35 @@ class LegendColumn:
 
 # ───────────────────────────── per-tool figures ─────────────────────────────
 
+def _n_hits(h) -> int:
+    """Number of genes in a hit-gene cell (list, or text separated by ';' or ',')."""
+    if isinstance(h, (list, tuple, np.ndarray)):
+        return len([g for g in h if g])
+    if h is None or (isinstance(h, float) and np.isnan(h)):
+        return 0
+    return len([g for g in re.split(r"[;,]", str(h)) if g.strip()])
+
+
 def tool_dotplot(rec: pd.DataFrame, title: str, path: Path, top: int = 15) -> str | None:
-    """clusterProfiler-style dot plot: x = gene ratio, size = hit genes, colour = -log10 adj. P."""
+    """clusterProfiler-style dot plot: x = gene ratio, size = hit genes, colour = -log10 adj. P.
+
+    For GSEA results (effect type NES) the gene ratio would be set size / ranked genes, which says
+    nothing about enrichment: x is the NES and the size is the number of leading-edge genes.
+    """
     d = rec.sort_values("padj").drop_duplicates("term_key").head(top).copy()
     if d.empty:
         return None
-    qs = pd.to_numeric(d["query_size"], errors="coerce")
-    d["ratio"] = np.where(qs > 0, d["overlap"] / qs, np.nan)
-    use_ratio = bool(d["ratio"].notna().all())
-    d["x"] = d["ratio"] if use_ratio else _mlog(d["padj"])
+    is_gsea = bool(len(d)) and (d.get("effect_type", pd.Series(dtype=str)) == "NES").all() \
+        and pd.to_numeric(d["effect"], errors="coerce").notna().all()
+    if is_gsea:
+        d["overlap"] = [_n_hits(h) for h in d["hit_genes"]]
+        d["x"] = pd.to_numeric(d["effect"], errors="coerce")
+        use_ratio = False
+    else:
+        qs = pd.to_numeric(d["query_size"], errors="coerce")
+        d["ratio"] = np.where(qs > 0, d["overlap"] / qs, np.nan)
+        use_ratio = bool(d["ratio"].notna().all())
+        d["x"] = d["ratio"] if use_ratio else _mlog(d["padj"])
     d["c"] = _mlog(d["padj"])
     d = d.sort_values("x")
     fig, ax, lax = _figure(FULL_W, 0.24 * len(d) + 0.9)
@@ -239,15 +274,21 @@ def tool_dotplot(rec: pd.DataFrame, title: str, path: Path, top: int = 15) -> st
     ax.set_yticks(np.arange(len(d)))
     ax.set_yticklabels([_wrap(disp(n), 48, 2) for n in d["term_name"]], linespacing=0.95)
     ax.set_ylim(-0.7, len(d) - 0.3)
-    xr = d["x"].max() - d["x"].min()
-    ax.set_xlim(d["x"].min() - 0.12 * xr - 1e-3, d["x"].max() + 0.12 * xr + 1e-3)
-    ax.set_xlabel("Gene ratio (hits / query genes)" if use_ratio else MLOG_LABEL)
+    lo, hi = d["x"].min(), d["x"].max()
+    if is_gsea:                                   # keep NES = 0 in view: the sign is the direction
+        lo, hi = min(lo, 0.0), max(hi, 0.0)
+        ax.axvline(0, color=INK, lw=0.6, zorder=1)
+    xr = hi - lo
+    ax.set_xlim(lo - 0.12 * xr - 1e-3, hi + 0.12 * xr + 1e-3)
+    ax.set_xlabel("NES (normalized enrichment score)" if is_gsea else
+                  "Gene ratio (hits / query genes)" if use_ratio else MLOG_LABEL)
     ax.grid(axis="both", color=GRID, lw=0.4, zorder=0)
     _box(ax)
     ax.set_title(title)
     L = LegendColumn(fig, lax)
     kmax = int(max(3, d["overlap"].max()))
-    L.sizes("Hit genes", sorted({max(1, round(kmax / 4)), max(2, round(kmax / 2)), kmax}), to_size)
+    L.sizes("Leading-edge genes" if is_gsea else "Hit genes",
+            sorted({max(1, round(kmax / 4)), max(2, round(kmax / 2)), kmax}), to_size)
     L.colorbar(MLOG_LABEL, norm, REDS)
     if d["padj"].min() >= 0.05:
         L.note("No term reaches\nadj. P < 0.05")
@@ -313,9 +354,9 @@ def _pack(boxes: list[tuple[float, float]], row_w: float, gap: float = 0.3):
 
 
 def _label_size(text: str, fs: float = 7.5) -> tuple[float, float]:
-    """Approximate (width, height) in inches of multi-line Arial text."""
+    """Approximate (width, height) in inches of multi-line text in the figure font."""
     lines = text.split("\n")
-    return max(len(l) for l in lines) * fs * 0.5 / 72, len(lines) * fs * 1.2 / 72
+    return max(len(l) for l in lines) * fs * CHAR_W / 72, len(lines) * fs * 1.2 / 72
 
 
 def enrichment_map(terms: pd.DataFrame, groups: list[dict], title: str, path: Path,
@@ -656,15 +697,26 @@ def theme_tool_squares(records: pd.DataFrame, themes: pd.DataFrame, tools: list[
         ks = set(r.member_keys.split("|"))
         for j, t in enumerate(tools):
             M[i, j] = sig[(sig["tool"] == t) & sig["term_key"].isin(ks)]["term_key"].nunique()
-    fig, ax, lax = _figure(min(FULL_W, 3.3 + 0.45 * len(tools) + 1.3), 0.3 * len(th) + 1.2, legend_w=1.3)
+    labels = [_wrap(f"T{r.theme_rank}  {disp(r.theme_name)}", 38, 2) for r in th.itertuples()]
+    # width = theme labels + tool columns + legend. The label width is taken from the labels themselves: a
+    # fixed allowance left too little room when a single tool was shown, and the title, which is wider than
+    # the tool columns, then squeezed the axes to nothing ("constrained_layout not applied").
+    label_w = max(_label_size(s, 9)[0] for s in labels) + 0.35
+    title_w = _label_size(title, 10)[0] * 1.15 + 0.2          # bold 10 pt
+    fig, ax, lax = _figure(min(FULL_W, max(label_w + max(1.0, 0.45 * len(tools)) + 0.35 + 1.3, title_w)),
+                           0.3 * len(th) + 1.2, legend_w=1.3)
+    # the title gets a strip of its own above the layout and starts at the left edge of the figure, so its
+    # width no longer constrains the axes
+    fig.get_layout_engine().set(rect=(0, 0, 1, 1 - 0.28 / fig.get_figheight()))
+    fig.text(0.06 / fig.get_figwidth(), 1 - 0.06 / fig.get_figheight(), title, fontsize=10, fontweight="bold",
+             ha="left", va="top")
     to_s = lambda v: 0 if v == 0 else 14 + 26 * np.sqrt(v)  # noqa: E731
     for i in range(len(th)):
         for j in range(len(tools)):
             if M[i, j]:
                 ax.scatter(j, len(th) - 1 - i, marker="s", s=to_s(M[i, j]), c="#3C5488", edgecolors="none")
     ax.set_yticks(range(len(th)))
-    ax.set_yticklabels([_wrap(f"T{r.theme_rank}  {disp(r.theme_name)}", 38, 2) for r in th.itertuples()][::-1],
-                       linespacing=0.95)
+    ax.set_yticklabels(labels[::-1], linespacing=0.95)
     ax.set_xticks(range(len(tools)))
     ax.set_xticklabels([tool_label(t) for t in tools], rotation=40, ha="right")
     ax.set_xlim(-0.6, len(tools) - 0.4)
@@ -672,7 +724,6 @@ def theme_tool_squares(records: pd.DataFrame, themes: pd.DataFrame, tools: list[
     ax.grid(color=GRID, lw=0.4)
     ax.set_axisbelow(True)
     _box(ax)
-    ax.set_title(title)
     vmax = int(max(1, M.max()))
     L = LegendColumn(fig, lax, x0=0.2)
     L.sizes("Significant\nterms per theme", sorted({1, max(1, vmax // 2), vmax}), to_s, marker="s", color="#3C5488")
@@ -725,8 +776,7 @@ def key_gene_bubble(key_genes: pd.DataFrame, themes: pd.DataFrame, title: str, p
                     n_genes: int = 25, n_themes: int = 8) -> str | None:
     """
     Key genes x themes: size = fraction of the theme's terms containing the gene; colour = the gene's
-    input score (diverging if signed) or gene score (navy). Marks: '*' driver (only when it
-    discriminates), '^' gene of interest.
+    input score (diverging if signed) or gene score (navy). Mark: '^' gene of interest.
     """
     if key_genes is None or key_genes.empty or themes is None or themes.empty:
         return None
@@ -755,22 +805,18 @@ def key_gene_bubble(key_genes: pd.DataFrame, themes: pd.DataFrame, title: str, p
     ax.set_xticklabels(_theme_ticklabels(th), rotation=90, ha="center", va="top", fontsize=8.5, linespacing=0.95)
     ax.set_xlim(-0.6, len(th) - 0.4)
     ax.set_ylim(-0.6, len(genes) - 0.4)
-    drivers = kg["driver_of"].astype(str).str.len() > 0
-    mark_drivers = 0 < drivers.sum() < len(kg)
-    marks = []
+    marked = False
     for i, r in enumerate(kg.itertuples()):
-        mk = ("*" if mark_drivers and drivers.iat[i] else "") + ("^" if r.gene_of_interest else "")
-        if mk:
-            ax.text(len(th) - 0.35, len(genes) - 1 - i, mk, va="center", fontsize=10, clip_on=False)
-            marks.append(mk)
+        if r.gene_of_interest:
+            ax.text(len(th) - 0.35, len(genes) - 1 - i, "^", va="center", fontsize=10, clip_on=False)
+            marked = True
     _box(ax)
     ax.set_title(title)
     L = LegendColumn(fig, lax, x0=0.22)
     L.sizes("Fraction of\ntheme terms", [0.25, 0.5, 1.0], to_s)
     L.colorbar(clab, norm, cmap, height_in=0.7)
-    notes = (["* driver gene"] if mark_drivers else []) + (["^ gene of interest"] if any("^" in m for m in marks) else [])
-    if notes:
-        L.note("\n".join(notes))
+    if marked:
+        L.note("^ gene of interest")
     return _save(fig, path)
 
 

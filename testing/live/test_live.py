@@ -88,6 +88,7 @@ def test_examples_end_to_end(examples, tmp_path, fname):
         assert sum(s == "ok" for s in st.values()) >= 4, st
         assert not any(s == "error" for s in st.values()), [(r.tool, r.message) for r in qr.tool_results]
         assert len(qr.consensus) and (qr.consensus["tier"] > 0).any()
+        _assert_no_unexplained_timeout(qr)          # added: a timeout needs an unreachable service to explain it
 
 
 def test_server_job_roundtrip(examples):
@@ -110,3 +111,92 @@ def test_server_job_roundtrip(examples):
     assert q["consensus"] and q["figures"].get("consensus_bar")
     assert c.get(q["figures"]["consensus_bar"]).status_code == 200
     assert c.get(j["result"]["report"]).status_code == 200
+
+
+# ───────────── added with debug_120126.txt (items 1, 2, 3, 12, 16) ─────────────
+
+_SERVICE = {"enrichr": "https://maayanlab.cloud/Enrichr/datasetStatistics", "gprofiler": "https://biit.cs.ut.ee/gprofiler/",
+            "gprofiler_ordered": "https://biit.cs.ut.ee/gprofiler/", "reactome": "https://reactome.org/AnalysisService/database/version",
+            "string": "https://string-db.org/api/json/version"}
+
+
+def _unreachable(tool: str) -> bool:
+    import requests
+    try:
+        return requests.get(_SERVICE[tool], timeout=20, headers={"User-Agent": "PathwayAgent-test"}).status_code >= 500
+    except requests.RequestException:
+        return True
+
+
+def _assert_no_unexplained_timeout(qr):
+    """A tool may be 'timeout' only when it is a web tool whose service cannot be reached."""
+    for r in qr.tool_results:
+        if r.status == "timeout":
+            assert r.tool in _SERVICE and _unreachable(r.tool), (r.tool, r.status, r.message)
+
+
+def _run(queries, tmp_path, tools, deadline_s=60.0):
+    from pathwayagent.core.schema import AnalysisRequest
+    from pathwayagent.pipeline import run_analysis
+    return run_analysis(AnalysisRequest(queries=queries, organism="auto", tools=tools, deadline_s=deadline_s),
+                        outdir=tmp_path)
+
+
+@pytest.mark.slow
+def test_ranked_module_with_unmapped_genes_end_to_end(examples, tmp_path):
+    """A scored list holding unmapped genes: every web tool must still answer (errors 2 and 16)."""
+    from pathwayagent.config import PRESETS
+    q, = parse_file(examples / "genels_ex_module4_wStat.csv")
+    for i, g in enumerate(("Notagene1", "Notagene2", "Notagene3")):
+        q.genes.insert(50 * i, g)
+        q.raw_genes.insert(50 * i, g)
+        q.scores[g] = 4.0 - i
+    run = _run([q], tmp_path, PRESETS["standard"])
+    qr = run.queries[0]
+    st = {r.tool: (r.status, r.message) for r in qr.tool_results}
+    assert all(isinstance(g, str) for g in qr.query.genes) and "Notagene1" not in qr.query.genes
+    assert not any(s == "error" for s, _ in st.values()), st
+    _assert_no_unexplained_timeout(qr)
+    for tool in ("enrichr", "gprofiler", "reactome", "string"):
+        assert st[tool][0] in ("ok", "timeout"), (tool, st[tool])
+    assert st["local_ora"][0] == "ok" and st["local_mhg"][0] == "ok"
+    for tool in ("clusterprofiler", "fgsea"):          # R: either it runs or the reason is stated at once
+        assert st[tool][0] in ("ok", "empty", "skipped"), (tool, st[tool])
+
+
+@pytest.mark.slow
+def test_genome_wide_ranked_table_end_to_end(tmp_path):
+    """A genome-wide ranked table with unmapped genes: the GSEA family runs, ORA tools say why they do not
+    (errors 1, 2, 3, 12 and 16)."""
+    import numpy as np
+    from conftest import require_library
+    from pathwayagent.config import PRESETS
+    from pathwayagent.core.library import get_library
+    from pathwayagent.core.schema import QueryInput
+    require_library()
+    lib = get_library("mmusculus")
+    rng = np.random.default_rng(1)
+    annotated = lib.genes[lib.default_universe(["HALLMARK", "KEGG", "REACTOME"])]
+    genes = list(rng.choice(annotated, 6000, replace=False))
+    members = set(lib.set_genes(lib.set_pos["HALLMARK:HALLMARK_INTERFERON_ALPHA_RESPONSE"]))
+    scores = {g: float(rng.normal() + (3.0 if g in members else 0.0)) for g in genes}
+    for i in range(20):
+        scores[f"Notagene{i}"] = float(rng.normal())
+    q = QueryInput("de_table", genes=list(scores), scores=scores, raw_genes=list(scores))
+    run = _run([q], tmp_path, PRESETS["standard"], deadline_s=300.0)
+    qr = run.queries[0]
+    st = {r.tool: (r.status, r.message) for r in qr.tool_results}
+    assert all(isinstance(g, str) for g in qr.query.genes)
+    assert not any(s == "error" for s, _ in st.values()), st
+    _assert_no_unexplained_timeout(qr)
+    assert st["local_gsea"][0] == "ok" and st["local_rank"][0] == "ok" and st["local_mhg"][0] == "ok", st
+    for tool in ("local_ora", "enrichr", "gprofiler", "reactome", "string", "clusterprofiler"):
+        assert st[tool][0] == "skipped", (tool, st[tool])
+    assert st["local_ora"][1].startswith("genome-wide ranked table")
+    assert st["fgsea"][0] in ("ok", "empty", "skipped"), st["fgsea"]
+    gsea = qr.records[qr.records["tool"] == "local_gsea"].sort_values("pval")
+    assert "interferon" in gsea["term_name"].iat[0].lower()
+    c = qr.consensus
+    assert len(c) and (c["tier"] > 0).any()
+    assert (tmp_path / "report.html").exists() and "over-representation tools were not run" in \
+        (tmp_path / "methods.txt").read_text()

@@ -30,17 +30,23 @@ def finalize_records(df: pd.DataFrame) -> pd.DataFrame:
     for c in RECORD_COLUMNS:
         if c not in df.columns:
             df[c] = None
-    for c in ("pval", "padj"):
-        df[c] = pd.to_numeric(df[c], errors="coerce").fillna(1.0).clip(1e-300, 1.0)
+    df["padj"] = pd.to_numeric(df["padj"], errors="coerce").fillna(1.0).clip(1e-300, 1.0)
+    # raw P stays missing (NaN) when a tool does not return it (g:Profiler reports adjusted P only)
+    df["pval"] = pd.to_numeric(df["pval"], errors="coerce").clip(1e-300, 1.0)
     for c in ("overlap", "term_size", "query_size", "universe_size"):
         df[c] = pd.to_numeric(df[c], errors="coerce")
     df["effect"] = pd.to_numeric(df["effect"], errors="coerce")
     df["direction"] = pd.to_numeric(df["direction"], errors="coerce").fillna(0).astype(int)
     df["hit_genes"] = df["hit_genes"].apply(
         lambda x: ";".join(x) if isinstance(x, (list, tuple, set)) else ("" if x is None or x != x else str(x)))
-    grp = df.groupby(["query", "tool", "method", "database"], sort=False)
-    df["rank"] = grp["pval"].rank(method="min")
-    df["n_tested"] = grp["pval"].transform("size")
+    keys = ["query", "tool", "method", "database"]
+    grp = df.groupby(keys, sort=False)
+    # rank on raw P; a (tool, database) group with any raw P missing is ranked on adjusted P instead
+    no_raw = grp["pval"].transform(lambda s: s.isna().any()).astype(bool)
+    df["_rank_p"] = df["padj"].where(no_raw, df["pval"])
+    grp = df.groupby(keys, sort=False)
+    df["rank"] = grp["_rank_p"].rank(method="min")
+    df["n_tested"] = grp["_rank_p"].transform("size")
     return df[RECORD_COLUMNS].reset_index(drop=True)
 
 
@@ -52,6 +58,8 @@ class QueryInput:
     scores: Optional[dict[str, float]] = None      # gene -> score (higher = more "up")
     raw_genes: list[str] = field(default_factory=list)
     mapping: Optional[pd.DataFrame] = None           # ID-mapping report
+    score_source: str = ""                           # how the scores were derived from the input table
+    notes: list[str] = field(default_factory=list)   # input-parsing notes, shown as run warnings
 
     @property
     def is_ranked(self) -> bool:

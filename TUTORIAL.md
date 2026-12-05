@@ -16,7 +16,7 @@ Prex1,Arl6ip1,Bcl2,Sh2d2a,Nsmaf
 
 | List | Genes | Mapped to official symbols |
 |---|---|---|
-| `TEX_G1` | 308 | 298 |
+| `TEX_G1` | 308 | 300 |
 | `TEX_G2` | 146 | 143 |
 | `TEX_G5G6` | 111 | 109 |
 
@@ -38,18 +38,19 @@ The lists are plain gene lists with no scores. That decides which tools can run 
 - `--metascape` is optional and is explained in step 6.
 - `--universe expressed_genes.txt` was not used here, and it should be for real work (step 7).
 
-The run takes about 150 seconds for the three lists. The slow part is the R tools.
+The run takes about 2 minutes for the three lists (120 s with PathwayAgent 1.1.0 on 4 CPUs). The slow
+part is the R tools.
 
 ## 3. What ran
 
 | Tool | TEX_G1 | TEX_G2 | TEX_G5G6 |
 |---|---|---|---|
-| `local_ora` | 125 | 145 | 87 |
-| `enrichr` | 189 | 169 | 25 |
-| `gprofiler` | 625 | 354 | 363 |
-| `string` | 203 | 110 | 68 |
-| `clusterprofiler_go` | 337 | 192 | 350 |
-| `reactome` | 0 | 48 | 0 |
+| `local_ora` | 117 | 165 | 80 |
+| `enrichr` | 194 | 175 | 31 |
+| `gprofiler` | 626 | 354 | 353 |
+| `string` | 205 | 110 | 68 |
+| `clusterprofiler_go` | 339 | 185 | 343 |
+| `reactome` | 1 | 49 | 0 |
 | `reactomepa` | 1 | 55 | 0 |
 | `metascape` | 86 | 110 | 57 |
 
@@ -68,7 +69,7 @@ Three things to know when reading this table:
 Terms are matched across tools and scored 0–100. Each term gets a tier:
 
 - **ROBUST**: significant in at least two tools and in at least 60% of the tools that cover its database,
-  with a median adjusted P of 0.01 or lower.
+  with a family-averaged median of −log10 adjusted P (capped at 10) of at least 2.
 - **SUPPORTED**: significant in at least two tools, with at least 30% support.
 - **SINGLE-TOOL**: one tool only.
 
@@ -77,10 +78,10 @@ agreement between implementations and databases of the same test, not between in
 
 | | TEX_G1 | TEX_G2 | TEX_G5G6 |
 |---|---|---|---|
-| ROBUST terms | 40 | 79 | 8 |
-| SUPPORTED terms | 364 | 185 | 227 |
-| Top themes | Interferon γ response; mitotic spindle; E2F targets; complement; pyroptotic inflammatory response | Mitotic microtubule organization; G2/M checkpoint; PLK1 activity at G2/M; sister chromatid cohesion; interferon α response | IL-2/STAT5 signaling; potassium ion transport; regulation of αβ T cell activation; regulation of heart contraction |
-| Top key genes | `Casp3`, `Cxcl10`, `Ccl5`, `Nod2`, `Cdkn2a` | `Plk1`, `Cdk1`, `Pole`, `Ccnb1`, `Rad51c` | `Igf1r`, `Itgav`, `Ifng`, `Ptger2`, `Pdgfb` |
+| ROBUST terms | 38 | 80 | 8 |
+| SUPPORTED terms | 363 | 183 | 219 |
+| Top themes | Mitotic spindle; interferon γ response; E2F targets; complement; pyroptotic inflammatory response | Sister chromatid cohesion; G2/M checkpoint; mitotic microtubule organization; interferon α response; E2F targets | IL-2/STAT5 signaling; potassium ion transport; regulation of heart contraction; negative regulation of cytokine production |
+| Top key genes | `Casp3`, `Ccl5`, `Cxcl10`, `Fyn`, `Syk` | `Plk1`, `Cdk1`, `Pole`, `Cdca8`, `Ccnb1` | `Pdgfb`, `Igf1r`, `Ifng`, `Ptger2`, `Itgav` |
 
 `TEX_G1` mixes an interferon/effector signal with proliferation. `TEX_G2` is a cell-cycle module with an
 interferon component. `TEX_G5G6` has one strong hit, IL-2/STAT5 signaling (11 genes), and then a set of
@@ -106,7 +107,7 @@ PDF of every figure. The files behind it are in one folder per list:
 | `key_genes.tsv` | genes ranked by their weight across themes |
 | `results.xlsx` | the three tables above plus one sheet per tool |
 | `id_mapping.tsv` | what each input gene was mapped to |
-| `figures/*.pdf` | vector figures, 7.2 in wide, Arial, 9–10 pt text; a `.png` preview sits next to each. The figures shown in this tutorial are 300-dpi copies in `docs/figures/` |
+| `figures/*.pdf` | vector figures, 7.2 in wide, 9–10 pt text in Arial when it is installed (otherwise the first of Helvetica, Liberation Sans, Arimo, Nimbus Sans, DejaVu Sans); a 220-dpi `.png` preview sits next to each. The figures shown in this tutorial are 300-dpi copies in `docs/figures/` |
 
 The figures, in the order you would usually read them:
 
@@ -123,15 +124,15 @@ The figures, in the order you would usually read them:
 
 ![Evidence per tool, TEX_G1](docs/figures/TEX_G1_03_evidence_bubble.png)
 
-*Figure 03 for `TEX_G1`. Hallmark terms (Complement, Interferon γ response, Mitotic spindle, E2F targets,
-IL-2 STAT5 signaling, TNF-α via NF-κB) show a dash for every tool except Local ORA and Enrichr, because the
+*Figure 03 for `TEX_G1`. Hallmark terms (Mitotic spindle, G2/M checkpoint, Interferon γ response, E2F targets,
+Complement) show a dash for every tool except Local ORA and Enrichr, because the
 other tools do not test Hallmark. That is what "a tool counts only for databases it covers" means in
 practice. Reactome and ReactomePA found almost nothing for this list, so they have no column here.*
 
 ![Theme network, TEX_G1](docs/figures/TEX_G1_02_theme_network.png)
 
 *Figure 02. Enrichment map: each node is a term, edges join terms that share hit genes, colours are the
-themes of figure 01. Proliferation (T3, T4) and the inflammatory themes (T1, T5) form separate
+themes of figure 01. Proliferation (T1, T3) and the inflammatory themes (T2, T5) form separate
 neighbourhoods.*
 
 | Theme × tool (04) | Key-gene bubbles (05) |
@@ -141,9 +142,9 @@ neighbourhoods.*
 ![Key genes × themes, TEX_G1](docs/figures/TEX_G1_06_gene_theme_heatmap.png)
 
 *Figure 06. Rows are key genes ranked by weight, columns are themes, and a cell is the fraction of the
-theme's terms that contain the gene. `Casp3` sits in interferon, complement, IL-2/STAT5 and kinase-inhibitor
-terms at once, which is why it is the top key gene. `Aurkb` and `Mad2l1` belong only to the mitotic
-themes.*
+theme's terms that contain the gene. `Casp3` sits in interferon, complement, pyroptosis and kinase-inhibitor
+terms at once, which is why it is the top key gene. `Aurkb` and `Mad2l1` belong only to the proliferation
+themes (mitotic spindle, E2F targets).*
 
 ![Agreement between tools, TEX_G1](docs/figures/TEX_G1_07_tool_overlap.png)
 
@@ -201,8 +202,8 @@ How Metascape compared with the other tools:
 | | TEX_G1 | TEX_G2 | TEX_G5G6 |
 |---|---|---|---|
 | Metascape terms at q < 0.05 | 86 | 110 | 57 |
-| Also significant in at least one other tool | 77 (90%) | 103 (94%) | 53 (93%) |
-| ROBUST terms, without → with Metascape | 54 → 40 | 85 → 79 | 10 → 8 |
+| Also significant in at least one other tool | 80 (93%) | 108 (98%) | 54 (95%) |
+| ROBUST terms, without → with Metascape | 51 → 38 | 84 → 80 | 11 → 8 |
 
 Metascape finds almost nothing the other tools miss, and the top themes stay the same. Adding it makes the
 consensus stricter, because a term it does not report loses support.
@@ -215,7 +216,7 @@ row is the consensus tier of that cluster's best term.
 
 ## 7. Caveats of this run
 
-- **No background was supplied.** All 22,921 annotated genes were used. For T cell modules the background
+- **No background was supplied.** All 22,686 annotated genes were used. For T cell modules the background
   should be the genes detected in the experiment: add `--universe expressed_genes.txt`. Without it,
   `TEX_G5G6` ranks potassium ion transport, heart contraction and cold-induced thermogenesis highly, each
   on a handful of genes. Metascape reports the same terms, so they come from the gene list and the
@@ -223,9 +224,10 @@ row is the consensus tier of that cluster's best term.
 - **One method family.** See step 4. Supplying scores (gene + statistic, or a DE table) lets the
   rank-based tools run.
 - **Unmapped genes.** `TEX_G1` contains `4-Sep`, a Septin gene that a spreadsheet turned into a date; fix
-  it in the CSV. `Mx1` also fails to map. Check `id_mapping.tsv` after every run.
+  it in the CSV. The other unmapped genes are retired or unofficial identifiers (`Gm4956`, `AA414768`, ...).
+  (`Mx1`, which MGI lists as a polymorphic pseudogene, maps since 1.1.0.) Check `id_mapping.tsv` after every run.
 - **Per-tool dot plots show the top 15 terms even when none is significant.** Such plots carry the note
-  "No term reaches adj. P < 0.05" (for example Reactome for `TEX_G1`).
+  "No term reaches adj. P < 0.05" (for example Reactome for `TEX_G5G6`).
 
 Each tool also gets its own dot plot and enrichment map under `figures/tools/`. They show what that tool
 alone would have reported, which is useful when the consensus disagrees with a tool you trust.

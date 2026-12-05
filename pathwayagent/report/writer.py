@@ -16,7 +16,7 @@ from .html import render_html
 CONS_COLS = ["rank", "term_name", "database", "term_key", "tier_label", "consensus_score", "tool_support",
              "n_families_sig", "best_padj", "median_padj", "rra_q", "direction", "term_size", "n_hit_genes",
              "hit_genes", "tools_significant", "loo_rank_range", "depends_on", "theme_id", "S_sig", "S_sup",
-             "S_eff", "direction_consistency", "specificity", "url"]
+             "S_eff", "direction_consistency", "specificity", "pathway_of_interest", "url"]
 
 
 def _emit(cb, **ev):
@@ -136,6 +136,8 @@ def text_summary(run) -> str:
     L.append(f"Databases: {', '.join(rq.databases)}")
     L.append(f"Tools requested: {', '.join(rq.tools)}")
     L.append(f"Min/max set size: {rq.min_size}/{rq.max_size}   alpha: {rq.alpha}   timings: {run.timings}")
+    if getattr(run, "project_note", ""):
+        L.append(f"Project note (from the profile): {run.project_note}")
     for w in run.warnings:
         L.append(f"WARNING: {w}")
     for qr in run.queries:
@@ -147,6 +149,8 @@ def text_summary(run) -> str:
         L.append(f"# {q.name}: {n_in} input genes, {len(q.genes)} mapped"
                  + (" (ranked list)" if q.is_ranked else ""))
         L.append("#" * 78)
+        if q.is_ranked and q.score_source:
+            L.append(f"Ranked by: {q.score_source}")
         L.append("Tools:")
         for r in qr.tool_results:
             s = r.summary()
@@ -164,11 +168,22 @@ def text_summary(run) -> str:
                 genes = ",".join(r.hit_genes.split(";")[:10])
                 L.append(f"  {r.rank:>3}. [{r.tier_label:<11}] {r.term_name[:60]} ({r.database})  score={r.consensus_score:.1f}"
                          f"  tools={r.tool_support}  best padj={r.best_padj:.2g}  genes: {genes}")
+            pats = (rq.profile or {}).get("pathways_of_interest") or []
+            if pats and "pathway_of_interest" in c.columns:
+                hits = c[c["pathway_of_interest"] & (c["tier"] > 0)]
+                L.append(f"\nPathways of interest ({', '.join(str(p) for p in pats)}): {len(hits)} significant "
+                         f"consensus term(s) match")
+                for r in hits.head(15).itertuples():
+                    L.append(f"  {r.rank:>3}. [{r.tier_label:<11}] {r.term_name[:60]} ({r.database})  "
+                             f"score={r.consensus_score:.1f}  best padj={r.best_padj:.2g}")
         if len(qr.themes):
             L.append("\nThemes (terms clustered by shared genes across databases):")
             for t in qr.themes.head(10).itertuples():
+                frag = "  [fragile: best local term loses significance without any one of its hit genes]" \
+                    if getattr(t, "fragile", False) else ""
                 L.append(f"  T{t.theme_rank:<2} [{t.tier_label:<11}] {t.theme_name[:60]}  score={t.theme_score:.1f}"
-                         f"  {t.n_terms} terms from {t.databases}  core genes: {','.join(t.core_genes.split(';')[:8])}")
+                         f"  {t.n_terms} terms from {t.databases}  core genes: {','.join(t.core_genes.split(';')[:8])}"
+                         f"{frag}")
         kg = qr.key_genes
         if kg is not None and len(kg):
             L.append("\nKey genes for follow-up:")
@@ -194,6 +209,20 @@ def methods_text(run) -> str:
                 vers[r.tool] = r.version
     lm = run.library_manifest
     tool_versions = ", ".join(f"{t} ({vers.get(t, 'n/a')})" for t in ran)
+    ignoring = list(getattr(run, "tools_ignoring_universe", []) or [])
+    bg_note = (f"The user-supplied background was not applied by {', '.join(ignoring)}, which "
+               f"{'tests' if len(ignoring) == 1 else 'test'} against "
+               f"{'its' if len(ignoring) == 1 else 'their'} own background. ") if ignoring else ""
+    gp_note = ("g:Profiler P values are the service's own FDR-adjusted values; raw P is not returned. "
+               if any(t.startswith("gprofiler") for t in ran) else "")
+    if any("ordered query limited" in str((r.extra or {}).get("note", ""))
+           for qr in run.queries for r in qr.tool_results if r.tool == "gprofiler_ordered"):
+        gp_note += ("The g:Profiler ordered query was limited to the top 5,000 ranked genes, as the local mHG "
+                    "test is. ")
+    skipped_ora = any(r.status == "skipped" and r.message.startswith("genome-wide ranked table")
+                      for qr in run.queries for r in qr.tool_results)
+    ora_note = ("For genome-wide ranked tables the over-representation tools were not run, because the whole "
+                "table is not a selected gene list; only the ranked tests were used. " if skipped_ora else "")
     return (
         f"Pathway enrichment was performed with PathwayAgent v{__version__} ({datetime.now():%Y-%m-%d}). "
         f"Gene symbols were mapped to official {rq.organism} symbols using MGI/HGNC tables (synonyms resolved "
@@ -201,18 +230,20 @@ def methods_text(run) -> str:
         f"{lm.get('msigdb_release', '')} (GO, Reactome, Hallmark), the KEGG REST API, WikiPathways "
         f"({lm.get('WIKIPATHWAYS', '')}) and the Enrichr DisGeNET library. The background universe was "
         f"{run.universe_source} ({run.universe_size} genes); for each database only annotated genes were used "
-        f"as background. Sets with {rq.min_size}-{rq.max_size} genes were tested. "
+        f"as background. {bg_note}Sets with {rq.min_size}-{rq.max_size} genes were tested. "
         f"The following tools were run: {tool_versions}. "
         "Local over-representation analysis used the one-sided hypergeometric test with Benjamini-Hochberg "
         "correction per database; ranked lists were additionally analysed with a minimum-hypergeometric "
-        "(ordered) test. External services were queried with all results requested where supported. "
+        f"(ordered) test. {ora_note}External services were queried with all results requested where supported. "
+        f"{gp_note}"
         "Terms were matched across tools by identifier (GO, KEGG, Reactome, WikiPathways) or normalised name. "
         "For each term a consensus score (0-100) combined family-balanced median significance (40%), "
         "fraction of eligible tools reporting padj < "
         f"{rq.alpha} (30%), effect-size percentile (15%) and direction consistency (15%), multiplied by a "
         "specificity factor penalising very large or very general terms; tools only count as evidence for "
-        "terms in databases they cover. Tiers: ROBUST (significant in >=2 tools, >=60% support, median "
-        "padj <= 0.01, consistent direction, >=2 method families when available), SUPPORTED (>=2 tools, "
+        "terms in databases they cover. Tiers: ROBUST (significant in >=2 tools, >=60% support, "
+        "family-averaged median of -log10 adjusted P (capped at 10) of at least 2, consistent direction, "
+        ">=2 method families when available), SUPPORTED (>=2 tools, "
         ">=30% support), SINGLE-TOOL. Rank consistency was summarised by Robust Rank Aggregation (Kolde et "
         "al., Bioinformatics 2012). Significant terms were clustered into themes by Cohen's kappa of shared "
         "hit genes (average linkage, kappa 0.3), and key genes were ranked by their weighted membership in "
@@ -240,9 +271,11 @@ def write_manifest(run):
         "parameters": {"databases": rq.databases, "tools": rq.tools, "min_size": rq.min_size,
                        "max_size": rq.max_size, "alpha": rq.alpha, "deadline_s": rq.deadline_s,
                        "local_only": rq.local_only, "min_ranked_for_gsea": rq.min_ranked_for_gsea},
-        "universe": {"size": run.universe_size, "source": run.universe_source},
+        "universe": {"size": run.universe_size, "source": run.universe_source,
+                     "not_applied_by": list(getattr(run, "tools_ignoring_universe", []) or [])},
         "library": run.library_manifest, "timings": run.timings, "warnings": run.warnings,
         "queries": [{"name": qr.query.name, "n_genes_mapped": len(qr.query.genes), "ranked": qr.query.is_ranked,
+                     "ranked_by": qr.query.score_source,
                      "tools": [r.summary() for r in qr.tool_results]} for qr in run.queries],
         "families": FAMILIES, "database_labels": DATABASES,
     }

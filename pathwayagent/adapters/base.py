@@ -39,6 +39,8 @@ class Adapter:
     needs_scores = False          # requires scores (any length)
     databases: tuple = ()         # database types this tool can cover
     version = ""
+    tests_whole_list = False      # over-representation of q.genes as one set (not run on a genome-wide table)
+    uses_user_universe = True     # False: the tool tests against its own background, whatever the user supplied
 
     def covered(self, ctx: RunContext) -> list[str]:
         return [d for d in ctx.request.databases if d in self.databases]
@@ -58,7 +60,16 @@ class Adapter:
             if n < ctx.request.min_ranked_for_gsea:
                 return (f"ranked list covers only {n} genes; GSEA-type tests need a genome-wide ranking "
                         f"(>= {ctx.request.min_ranked_for_gsea} genes). Rank-based ORA (mHG) is used instead.")
+        if self.tests_whole_list and q.is_ranked:
+            n = len([g for g in q.genes if g in ctx.universe_symbols])
+            if n >= ctx.request.min_ranked_for_gsea:
+                return (f"genome-wide ranked table ({n} genes): over-representation needs a selected gene list, "
+                        f"not the whole table. The ranked tests (GSEA, Wilcoxon, mHG) are used instead; "
+                        f"supply the selected genes as a list to run this tool.")
         return None
+
+    def cancel(self) -> None:
+        """Called by the pipeline when this task passed the deadline; stop any external process."""
 
     def run(self, q: QueryInput, ctx: RunContext) -> AdapterResult:
         res = self._run_safe(q, ctx)
@@ -67,9 +78,13 @@ class Adapter:
 
     def _run_safe(self, q: QueryInput, ctx: RunContext) -> AdapterResult:
         t0 = time.time()
-        reason = self.applicable(q, ctx)
+        try:
+            reason = self.applicable(q, ctx)
+        except Exception as exc:
+            return AdapterResult(self.name, q.name, "error", f"{type(exc).__name__}: {exc}", time.time() - t0,
+                                 family=self.family, extra={"traceback": traceback.format_exc(limit=3)})
         if reason:
-            return AdapterResult(self.name, q.name, "skipped", reason, 0.0, family=self.family)
+            return AdapterResult(self.name, q.name, "skipped", reason, time.time() - t0, family=self.family)
         try:
             df, extra = self._run(q, ctx)
             df = finalize_records(df)

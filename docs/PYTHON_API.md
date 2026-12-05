@@ -1,6 +1,6 @@
-# Python API (v1.0.1)
+# Python API (v1.1.0)
 
-This reference documents the supported Python API for PathwayAgent v1.0.1.
+This reference documents the supported Python API for PathwayAgent v1.1.0.
 Python 3.11 or newer is required.
 
 ## Minimal analysis
@@ -38,7 +38,11 @@ See the [worked example](WORKED_EXAMPLE.md) for an executable version and expect
 `parse_file(path) -> list[QueryInput]` detect gene lists, delimited ranked lists,
 DE tables, and multiple gene columns. `parse_file` accepts text/CSV/TSV and Excel files.
 DE scores use a statistic column when available, otherwise signed −log10(p) when fold-change
-and p-value columns exist. Check parsed lists before analysis when using unusual headers.
+and p-value columns exist, then signed −log10(adjusted p), then the fold change alone (the order is
+given in [Inputs](usage.md#how-a-de-table-is-ranked)). `QueryInput.score_source` names the column used and
+`QueryInput.notes` holds any fallback note. `parse_text` returns an empty list when the text holds no
+gene and raises `pathwayagent.core.inputs.InputError` for a table it cannot rank.
+Check parsed lists before analysis when using unusual headers.
 
 Construct `QueryInput(name, genes, scores=None, raw_genes=[], mapping=None)` directly if needed:
 
@@ -67,7 +71,7 @@ Use at least 1,000 mapped, background-covered genes for GSEA; partial rankings c
 | `deadline_s` | `60.0` | Time budget for the tool execution stage; excludes preparation and reporting |
 | `local_only` | `False` | Skip adapters that send genes to external services |
 | `min_ranked_for_gsea` | `1000` | Minimum background-covered ranking size for GSEA/rank-sum adapters |
-| `profile` | `None` | Optional dictionary; `genes_of_interest` affects gene annotations |
+| `profile` | `None` | Optional dictionary; `genes_of_interest` marks key genes, `pathways_of_interest` flags matching consensus terms, `background` is a free-text note printed in the summary and report |
 | `metascape` | `None` | Mapping of query names (or `"*"`) to imported Metascape packages |
 | `title` | `"PathwayAgent run"` | Report title |
 
@@ -92,7 +96,7 @@ tools as timed out; already running worker threads are not forcibly terminated.
 
 | Object | Useful attributes |
 |---|---|
-| `RunResult` | `request`, `run_id`, `outdir`, `queries`, `timings`, `universe_size`, `universe_source`, `library_manifest`, `warnings` |
+| `RunResult` | `request`, `run_id`, `outdir`, `queries`, `timings`, `universe_size`, `universe_source`, `library_manifest`, `warnings`, `tools_ignoring_universe`, `project_note` |
 | `QueryResult` | `query`, `tool_results`, `records`, `consensus`, `themes`, `key_genes`, `figures`, `warnings` |
 | `AdapterResult` | `tool`, `status`, `message`, `runtime_s`, `records`, `databases`, `family`, `version`, `method`, `extra` |
 

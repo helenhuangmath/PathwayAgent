@@ -186,6 +186,12 @@ def render_html(run) -> str:
         b.append('<div class="grid2">' + _img(qr.figures.get("consensus_bar"), base)
                  + _img(qr.figures.get("evidence_bubble"), base) + "</div>")
         if len(c):
+            pats = (rq.profile or {}).get("pathways_of_interest") or []
+            if pats and "pathway_of_interest" in c.columns:
+                poi = c[c["pathway_of_interest"] & (c["tier"] > 0)]
+                b.append(f"<p class=meta>Pathways of interest ({_e(', '.join(str(p) for p in pats))}): "
+                         f"{len(poi)} significant consensus term(s) match"
+                         + (": " + _e("; ".join(poi["term_name"].head(15))) if len(poi) else "") + ".</p>")
             b.append(table(c[c["tier"] > 0], ["rank", "tier_label", "term_name", "database", "consensus_score",
                                               "tool_support", "best_padj", "median_padj", "rra_q",
                                               "loo_rank_range", "depends_on", "n_hit_genes", "hit_genes"],
@@ -200,14 +206,13 @@ def render_html(run) -> str:
         b.append('<div class="grid2">' + _img(qr.figures.get("theme_tool"), base) + "".join(
             _img(v, base) for k, v in qr.figures.items() if k.startswith("landscape_")) + "</div>")
         b.append(table(qr.themes, ["theme_rank", "tier_label", "theme_name", "theme_score", "n_terms",
-                                   "databases", "best_padj", "core_genes", "member_terms"], n=40,
+                                   "databases", "best_padj", "fragile", "core_genes", "member_terms"], n=40,
                        badge_col="tier_label"))
         # key genes
         b.append("<h2>Key genes for follow-up</h2>")
         b.append('<div class="grid2">' + _img(qr.figures.get("key_gene_bubble"), base)
                  + _img(qr.figures.get("gene_theme"), base) + "</div>")
-        b.append(table(qr.key_genes, ["rank", "gene", "gene_score", "n_themes", "n_tools", "input_score",
-                                      "driver_of", "why"], n=60))
+        b.append(table(qr.key_genes, ["rank", "gene", "gene_score", "n_themes", "n_tools", "input_score", "why"], n=60))
         b.append("<h2>Per-tool results</h2>" + _img(qr.figures.get("tool_overlap"), base)
                  + _img(qr.figures.get("metascape_clusters"), base))
         for r in qr.tool_results:
@@ -228,6 +233,7 @@ def render_html(run) -> str:
         bodies.append("".join(b))
 
     warn = "".join(f'<div class="warn">{_e(w)}</div>' for w in run.warnings)
+    note = f'<div class="meta">Project note: {_e(run.project_note)}</div>' if getattr(run, "project_note", "") else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PathwayAgent report</title>
 <style>{CSS}</style><script src="{CYTOSCAPE}"></script></head><body>
@@ -238,7 +244,7 @@ def render_html(run) -> str:
 <header><h1>PathwayAgent report</h1><div class="meta">Run {_e(run.run_id)} · organism {_e(rq.organism)} ·
 universe {run.universe_size} genes ({_e(run.universe_source)}) · databases {_e(', '.join(rq.databases))} ·
 total {run.timings.get('total_s', run.timings.get('tools_s', ''))}s · files: summary.txt, methods.txt, per-list folders
-</div>{warn}</header>
+</div>{note}{warn}</header>
 <nav class="tabs">{''.join(tabs)}</nav><main>{''.join(bodies)}</main>
 <details id="about"><summary>About PathwayAgent</summary><p>PathwayAgent runs several pathway-enrichment tools at once and combines
 them into a cross-tool consensus: robust themes, key genes and publication-ready figures. Developed by Hua Huang, Berger and Wherry labs,

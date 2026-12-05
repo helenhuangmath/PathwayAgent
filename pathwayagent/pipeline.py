@@ -4,8 +4,9 @@ Orchestrator (design §13): parse -> map IDs -> run tools in parallel under a de
 """
 from __future__ import annotations
 
+import queue
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -17,25 +18,35 @@ import pandas as pd
 from .adapters import PLANNED, REGISTRY
 from .adapters.base import RunContext
 from .config import RESULTS_DIR
-from .consensus.keygenes import key_genes
+from .consensus.keygenes import key_genes, theme_fragility
 from .consensus.score import consensus, stability
 from .consensus.themes import build_themes
 from .core.idmap import get_mapper, guess_organism
 from .core.library import get_library
 from .core.schema import AdapterResult, AnalysisRequest, QueryInput, empty_records
+from .knowledge.profile import interest_hits
 
 
 # tool -> tool it exactly reproduces (shared-library mode); reported per tool, counted once in consensus
 REPLICATES = {"clusterprofiler": "local_ora"}
+MAX_PARALLEL = 12          # tool tasks running at the same time
+MIN_UNIVERSE = 100         # a user background with fewer library genes than this gets a warning
 
 
 def _replicate_note(records: pd.DataFrame, rep: str, ref: str) -> str:
-    a = records[records["tool"] == ref].set_index(["database", "term_key"])["pval"]
-    b = records[records["tool"] == rep].set_index(["database", "term_key"])["pval"]
+    def by_term(tool):
+        # one P value per (database, term): a term can occur twice in a tool's table (two gene sets that
+        # resolve to the same term_key); the smallest P is compared, as the consensus keeps the best row
+        p = records.loc[records["tool"] == tool, ["database", "term_key", "pval"]].dropna(subset=["pval"])
+        return p.groupby(["database", "term_key"])["pval"].min()
+
+    a, b = by_term(ref), by_term(rep)
     common = a.index.intersection(b.index)
     if len(common):
-        diff = float(np.max(np.abs(np.log10(a.loc[common].values) - np.log10(b.loc[common].values))))
-        agree = f"p-values agree on {len(common)} shared terms (max |Δlog10 p| = {diff:.1e})"
+        diff = float(np.max(np.abs(np.log10(a.loc[common].to_numpy(dtype=float)) -
+                                   np.log10(b.loc[common].to_numpy(dtype=float)))))
+        agree = (f"p-values agree on {len(common)} shared terms (max |Δlog10 p| = {diff:.1e})" if diff < 1e-6 else
+                 f"p-values DIFFER on {len(common)} shared terms (max |Δlog10 p| = {diff:.1e}); check the inputs")
     else:
         agree = "no shared terms to compare"
     return (f"{rep} runs the same hypergeometric test on the same gene sets as {ref}: {agree}. "
@@ -65,6 +76,8 @@ class RunResult:
     universe_source: str
     library_manifest: dict
     warnings: list[str] = field(default_factory=list)
+    tools_ignoring_universe: list[str] = field(default_factory=list)   # ran, but not with the user background
+    project_note: str = ""                                              # free-text "background" of the profile
 
 
 def _emit(cb, **ev):
@@ -75,6 +88,16 @@ def _emit(cb, **ev):
             pass
 
 
+def background_warning(ran_tools) -> str | None:
+    """Sentence naming the tools that ran without the user's background (None when every tool used it)."""
+    ignored = sorted(t for t in set(ran_tools) if t in REGISTRY and not REGISTRY[t].uses_user_universe)
+    if not ignored:
+        return None
+    return ("The user-supplied background was NOT applied by: " + ", ".join(ignored) + ". These tools test "
+            "against their own background (Reactome: its whole database; Metascape: as run on its site), so "
+            "their P values do not reflect the background.")
+
+
 def prepare(request: AnalysisRequest) -> tuple[RunContext, list[str]]:
     warnings = []
     if request.organism in (None, "", "auto"):
@@ -82,10 +105,13 @@ def prepare(request: AnalysisRequest) -> tuple[RunContext, list[str]]:
     lib = get_library(request.organism)
     mapper = get_mapper(request.organism)
     for q in request.queries:
-        mapped, report = mapper.map(q.raw_genes or q.genes)
+        raw = q.raw_genes or q.genes
+        mapped, report = mapper.map(raw)
         q.mapping = report
         if q.scores:
-            sym = dict(zip(report["input"], report["symbol"]))
+            # input -> symbol, mapped genes only. The report column is not used for this: with pandas 3 it
+            # has dtype str and an unmapped gene is NaN there, which is truthy.
+            sym = {g: s for g, s in zip(report["input"], report["symbol"]) if isinstance(s, str) and s}
             sc = {}
             for g, s in q.scores.items():
                 m = sym.get(g)
@@ -94,14 +120,29 @@ def prepare(request: AnalysisRequest) -> tuple[RunContext, list[str]]:
             q.scores = sc
             mapped = [g for g, _ in sorted(sc.items(), key=lambda kv: -kv[1])]
         q.genes = mapped
+        for note in q.notes:
+            warnings.append(f"[{q.name}] {note}")
         n_un = int((report["symbol"].isna()).sum())
-        if n_un:
+        if n_un and not mapped:
+            warnings.append(f"[{q.name}] none of the {len(report)} input genes could be mapped to "
+                            f"{request.organism} symbols: nothing can be tested for this list (see id_mapping.tsv)")
+        elif n_un:
             warnings.append(f"[{q.name}] {n_un}/{len(report)} input genes could not be mapped "
                             f"(see id_mapping.tsv)")
     if request.universe:
         u_sym, _ = mapper.map(request.universe)
         uni = lib.gene_indices(u_sym)
         user_uni = True
+        if len(uni) < MIN_UNIVERSE:
+            warnings.append(f"The background has only {len(uni)} genes that are in the gene-set library "
+                            f"({len(request.universe)} supplied, {len(u_sym)} mapped): too few for an enrichment "
+                            f"test (at least {MIN_UNIVERSE} expected). Check the background file and the organism.")
+        u_set = set(u_sym)
+        for q in request.queries:
+            n_out = sum(g not in u_set for g in q.genes)
+            if n_out:
+                warnings.append(f"[{q.name}] {n_out} of {len(q.genes)} mapped genes are not in the background "
+                                f"and are not tested by the tools that use it")
     else:
         uni = lib.default_universe(request.databases)
         user_uni = False
@@ -111,54 +152,107 @@ def prepare(request: AnalysisRequest) -> tuple[RunContext, list[str]]:
     return ctx, warnings
 
 
+def run_tools(tasks: list[tuple[QueryInput, str]], ctx: RunContext, deadline_s: float,
+              on_event: Optional[Callable[[dict], None]] = None) -> dict[tuple, AdapterResult]:
+    """
+    Run every (query, tool) task in its own daemon thread and collect results until the deadline.
+    A task still running at the deadline is reported as 'timeout' and its adapter is told to cancel
+    (the R adapters stop their R worker). Daemon threads do not keep the interpreter alive, so a
+    command-line run ends when its report is written even if a tool never returns.
+    """
+    done: queue.Queue = queue.Queue()
+    gate = threading.Semaphore(MAX_PARALLEL)
+    stop = threading.Event()
+    adapters = {}
+
+    def work(key, adapter, q):
+        with gate:
+            if stop.is_set():
+                return
+            try:
+                res = adapter.run(q, ctx)
+            except Exception as exc:       # Adapter.run reports its own failures; this is the last resort
+                res = AdapterResult(adapter.name, q.name, "error", f"{type(exc).__name__}: {exc}",
+                                    family=adapter.family)
+        done.put((key, res))
+
+    for q, t in tasks:
+        key = (q.name, t)
+        adapters[key] = REGISTRY[t]()
+        threading.Thread(target=work, args=(key, adapters[key], q), daemon=True, name=f"pathwayagent-{t}").start()
+    _emit(on_event, type="stage", stage="tools_started", n_tasks=len(adapters))
+    results: dict[tuple, AdapterResult] = {}
+    deadline = time.time() + deadline_s
+    while len(results) < len(adapters):
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            break
+        try:
+            key, res = done.get(timeout=remaining)
+        except queue.Empty:
+            break
+        results[key] = res
+        _emit(on_event, type="tool_done", **res.summary())
+    stop.set()
+    for key, adapter in adapters.items():
+        if key in results:
+            continue
+        try:
+            adapter.cancel()
+        except Exception:
+            pass
+        res = AdapterResult(key[1], key[0], "timeout", f"no answer within the {deadline_s:.0f}s deadline",
+                            deadline_s, family=adapter.family)
+        results[key] = res
+        _emit(on_event, type="tool_done", **res.summary())
+    return results
+
+
 def run_analysis(request: AnalysisRequest, outdir: str | Path | None = None,
                  on_event: Optional[Callable[[dict], None]] = None, make_outputs: bool = True) -> RunResult:
     t0 = time.time()
     timings = {}
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
     outdir = Path(outdir) if outdir else RESULTS_DIR / run_id
-    if make_outputs:
-        outdir.mkdir(parents=True, exist_ok=True)
 
     ctx, warnings = prepare(request)
+    if make_outputs:
+        outdir.mkdir(parents=True, exist_ok=True)
     timings["prepare_s"] = round(time.time() - t0, 2)
     _emit(on_event, type="stage", stage="prepared", organism=request.organism,
-          universe=len(ctx.universe_idx), queries=[q.name for q in request.queries])
+          universe=len(ctx.universe_idx), queries=[q.name for q in request.queries], warnings=list(warnings))
 
     unknown = [t for t in request.tools if t not in REGISTRY]
     for t in unknown:
         warnings.append(f"Tool '{t}' not available: {PLANNED.get(t, 'unknown tool')}")
     tools = [t for t in request.tools if t in REGISTRY]
 
-    results: dict[tuple, AdapterResult] = {}
     t_tools = time.time()
-    pool = ThreadPoolExecutor(max_workers=12)
-    futs = {pool.submit(REGISTRY[t]().run, q, ctx): (q.name, t) for q in request.queries for t in tools}
-    _emit(on_event, type="stage", stage="tools_started", n_tasks=len(futs))
-    pending = set(futs)
-    deadline = t_tools + request.deadline_s
-    while pending:
-        remaining = deadline - time.time()
-        if remaining <= 0:
-            break
-        done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
-        for f in done:
-            qn, t = futs[f]
-            res = f.result()
-            results[(qn, t)] = res
-            _emit(on_event, type="tool_done", **res.summary())
-    for f in pending:
-        qn, t = futs[f]
-        res = AdapterResult(t, qn, "timeout", f"no answer within the {request.deadline_s:.0f}s deadline",
-                            request.deadline_s)
-        results[(qn, t)] = res
-        _emit(on_event, type="tool_done", **res.summary())
-    pool.shutdown(wait=False, cancel_futures=True)
+    results = run_tools([(q, t) for q in request.queries for t in tools], ctx, request.deadline_s, on_event)
     timings["tools_s"] = round(time.time() - t_tools, 2)
+
+    late = []
+    ignoring = []
+    if ctx.user_universe:
+        ignoring = sorted({t for (_, t), r in results.items()
+                           if r.status in ("ok", "empty") and not REGISTRY[t].uses_user_universe})
+        note = background_warning(ignoring)
+        if note:
+            late.append(note)
+    if make_outputs:
+        from .db.landscape import LANDSCAPE_DBS
+        if not any((ctx.library.path / f"landscape_{db}.parquet").exists() for db in LANDSCAPE_DBS):
+            late.append("Term-landscape figures (08_landscape_*) are not drawn: this library has no landscape "
+                        "tables. Install scikit-learn (pip install 'pathwayagent[landscape]') and run "
+                        "`pathwayagent db build` again to add them.")
+    warnings.extend(late)
+    if late:
+        _emit(on_event, type="stage", stage="warnings", warnings=late)
 
     t_cons = time.time()
     qresults = []
-    interest = set((request.profile or {}).get("genes_of_interest", []) or [])
+    profile = request.profile or {}
+    interest = set(profile.get("genes_of_interest", []) or [])
     for q in request.queries:
         qr = QueryResult(q, [results[(q.name, t)] for t in tools])
         frames = [r.records for r in qr.tool_results if r.status == "ok" and len(r.records)]
@@ -174,7 +268,8 @@ def run_analysis(request: AnalysisRequest, outdir: str | Path | None = None,
             c = consensus(qr.records, tool_info, ctx.library, request.alpha)
             c = stability(qr.records, tool_info, ctx.library, c, request.alpha)
             c, th = build_themes(c)
-            qr.consensus, qr.themes = c, th
+            c["pathway_of_interest"] = c["term_key"].isin(set(interest_hits(profile, c)))
+            qr.consensus, qr.themes = c, theme_fragility(qr.records, th, request.alpha)
             qr.key_genes = key_genes(qr.records, c, th, q, request.alpha, interest)
             if qr.key_genes is not None and len(qr.key_genes) and qr.key_genes.attrs.get("fallback"):
                 qr.warnings.append("No ROBUST/SUPPORTED themes: key genes are drawn from single-tool themes "
@@ -189,7 +284,8 @@ def run_analysis(request: AnalysisRequest, outdir: str | Path | None = None,
 
     run = RunResult(request, run_id, outdir, qresults, timings, len(ctx.universe_idx),
                     "user-supplied" if ctx.user_universe else "annotated genes of selected databases",
-                    ctx.library.manifest, warnings)
+                    ctx.library.manifest, warnings, tools_ignoring_universe=ignoring,
+                    project_note=" ".join(str(profile.get("background") or "").split()))
     if make_outputs:
         t_out = time.time()
         from .report.writer import write_outputs

@@ -37,10 +37,15 @@ def cluster_keywords(df: pd.DataFrame, k: int = 3) -> dict[int, str]:
 
 
 def build_landscape(organism: str, db: str, n_clusters: int | None = None, seed: int = 0) -> pd.DataFrame:
-    from sklearn.cluster import KMeans
-    from sklearn.decomposition import TruncatedSVD
-    from sklearn.feature_extraction.text import TfidfTransformer
-    from sklearn.manifold import TSNE
+    try:
+        from sklearn.cluster import KMeans
+        from sklearn.decomposition import TruncatedSVD
+        from sklearn.feature_extraction.text import TfidfTransformer
+        from sklearn.manifold import TSNE
+    except ImportError as exc:
+        raise ImportError("term landscapes need scikit-learn, which is not installed: run "
+                          "pip install 'pathwayagent[landscape]' (or pip install scikit-learn), then "
+                          "`pathwayagent db build` again") from exc
 
     from ..core.library import get_library
 

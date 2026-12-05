@@ -44,7 +44,7 @@ by `1 / (1 + log10(size / 200))`, and GO terms at depth 3 or less are multiplied
 
 | Tier | Requirements |
 |---|---|
-| **ROBUST** | Significant in at least 2 tools; support of at least 60%; median adjusted P of 0.01 or lower; direction consistency of at least 0.8; and significant in at least 2 method families when more than one family was eligible. |
+| **ROBUST** | Significant in at least 2 tools; support of at least 60%; `S_sig` of at least 0.2, that is a family-averaged median of −log10 adjusted P (capped at 10) of at least 2; direction consistency of at least 0.8; and significant in at least 2 method families when more than one family was eligible. |
 | **SUPPORTED** | Significant in at least 2 tools, with support of at least 30%. |
 | **SINGLE-TOOL** | Significant in one tool only. |
 
@@ -83,8 +83,11 @@ A gene's weight is the sum, over ROBUST and SUPPORTED themes, of the theme score
 fraction of the theme's significant results that contain the gene. When scores were supplied, genes
 with extreme scores are weighted up.
 
-A gene is flagged as a **driver** when removing it from the list makes the theme's best locally
-tested term lose significance.
+A theme is flagged **fragile** (`themes.tsv`, column `fragile`) when its best locally tested term is
+significant but would not be if the list held one hit gene fewer. Removing any one hit gene of a term
+gives the same hypergeometric test, so this is a property of the term and no single gene is named as
+a driver; `key_genes.tsv` has no driver column. The adjusted P of the reduced list is approximated
+with the term's own Benjamini-Hochberg factor from the full list.
 
 ## Columns of `consensus_terms.tsv`
 
@@ -99,3 +102,4 @@ tested term lose significance.
 | `best_padj`, `median_padj`, `padj__<tool>` | Adjusted P: best, median over eligible tools, and per tool. |
 | `rra_p`, `rra_q`, `loo_rank_range`, `depends_on` | Rank consistency and leave-one-tool-out stability. |
 | `tools_significant`, `hit_genes`, `n_hit_genes` | Which tools, and which of your genes. |
+| `pathway_of_interest` | True when the term name contains one of the profile's `pathways_of_interest` (highlighting only). |

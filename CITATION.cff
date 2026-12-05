@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use PathwayAgent, please cite it as below."
 type: software
 title: "PathwayAgent: fast multi-tool pathway analysis with cross-tool consensus"
-version: 1.0.1
-date-released: 2026-11-12
+version: 1.1.0
+date-released: 2026-12-03
 license: MIT
 authors:
   - family-names: Huang
