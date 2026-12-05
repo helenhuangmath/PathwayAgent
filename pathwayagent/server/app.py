@@ -31,7 +31,7 @@ from pydantic import BaseModel
 from .. import __version__
 from ..adapters import PLANNED, REGISTRY
 from ..config import DATABASES, DEFAULT_DATABASES, DEFAULTS, FAMILIES, ORGANISMS, PRESETS, RESULTS_DIR
-from ..core.inputs import parse_text
+from ..core.inputs import InputError, parse_text
 from ..core.schema import AnalysisRequest, QueryInput
 from ..pipeline import run_analysis
 
@@ -66,7 +66,8 @@ class JobIn(BaseModel):
     deadline_s: float = DEFAULTS["deadline_s"]
     local_only: bool = False
     genes_of_interest: Optional[list[str]] = None
-    background_note: Optional[str] = None
+    pathways_of_interest: Optional[list[str]] = None   # substrings; matching consensus terms are flagged
+    background_note: Optional[str] = None              # free text about the experiment, shown in the report
 
 
 def _build_request(job: JobIn) -> AnalysisRequest:
@@ -74,9 +75,13 @@ def _build_request(job: JobIn) -> AnalysisRequest:
     if job.lists:
         for l in job.lists:
             sc = dict(zip(l.genes, l.scores)) if l.scores else None
-            queries.append(QueryInput(name=l.name, genes=list(l.genes), scores=sc, raw_genes=list(l.genes)))
+            if l.genes:
+                queries.append(QueryInput(name=l.name, genes=list(l.genes), scores=sc, raw_genes=list(l.genes)))
     if job.text and job.text.strip():
-        queries.extend(parse_text(job.text, name=job.name or "query"))
+        try:
+            queries.extend(parse_text(job.text, name=job.name or "query"))
+        except InputError as exc:
+            raise HTTPException(400, str(exc)) from exc
     if not queries:
         raise HTTPException(400, "No genes supplied.")
     tools = job.tools or PRESETS.get(job.preset or "standard", PRESETS["standard"])
@@ -87,6 +92,7 @@ def _build_request(job: JobIn) -> AnalysisRequest:
                            databases=job.databases, tools=tools, min_size=job.min_size, max_size=job.max_size,
                            alpha=job.alpha, deadline_s=job.deadline_s, local_only=job.local_only,
                            profile={"genes_of_interest": job.genes_of_interest or [],
+                                    "pathways_of_interest": job.pathways_of_interest or [],
                                     "background": job.background_note or ""})
 
 
@@ -115,9 +121,8 @@ def _summarise(run) -> dict:
                                   ["rank", "tier_label", "term_name", "database", "consensus_score", "tool_support",
                                    "best_padj", "hit_genes", "url"], 60),
             "themes": _records(qr.themes, ["theme_rank", "tier_label", "theme_name", "theme_score", "n_terms",
-                                           "databases", "core_genes"], 20),
-            "key_genes": _records(qr.key_genes, ["rank", "gene", "gene_score", "n_themes", "n_tools",
-                                                 "driver_of", "why"], 30),
+                                           "databases", "core_genes", "fragile"], 20),
+            "key_genes": _records(qr.key_genes, ["rank", "gene", "gene_score", "n_themes", "n_tools", "why"], 30),
             "figures": figs, "network": qr.figures.get("_cy"),
             "folder": base,
         })

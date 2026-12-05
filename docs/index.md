@@ -60,7 +60,7 @@ pair exceeds about 0.33, which is why a cross-tool consensus is needed.*
 | **Many tools, one run** | 14 adapters in three method families (over-representation, pre-ranked GSEA, rank tests). See [Tools and presets](tools.md). |
 | **Automatic input detection** | Gene lists, ranked lists, DE tables and multi-column module files. See [Inputs and command line](usage.md). |
 | **Transparent consensus** | A documented score and tier for every term, balanced across method families. See [How the consensus works](consensus.md). |
-| **Publication figures** | Vector PDF, Arial 9–10 pt, with a PNG preview of each. See [Outputs and figures](outputs.md). |
+| **Publication figures** | Vector PDF, Arial 9–10 pt (or the first installed substitute), with a 220-dpi PNG preview of each. See [Outputs and figures](outputs.md). |
 | **Three ways to run** | Command line, [Python API](PYTHON_API.md), and a local [web app with a REST API](webapp.md). |
 | **Private when needed** | `--local-only` never sends genes to an external service. |
 | **Mouse and human** | `mmusculus` and `hsapiens`, detected automatically from the gene symbols. |
@@ -74,7 +74,7 @@ pair exceeds about 0.33, which is why a cross-tool consensus is needed.*
 
 ## Status
 
-PathwayAgent is research software (current release: v1.0.1). The core package is tested offline and
+PathwayAgent is research software (current version: v1.1.0; release notes in `CHANGELOG.md`). The core package is tested offline and
 documented. Some adapters depend on external web services, which can change their behaviour, and the
 R-based tools need a local R/Bioconductor installation. Please report problems on
 [GitHub issues](https://github.com/helenhuangmath/PathwayAgent/issues).

@@ -21,6 +21,10 @@ page shows progress per tool and then the same report that the command line writ
 | Module 4 with Wald statistic | A ranked list, which enables the rank-based tools. |
 | Module 6 | A single gene list; over-representation only. |
 
+Under **Background & advanced options** the form also takes the background universe, set-size limits,
+FDR, deadline, genes of interest, pathways of interest (comma-separated words or phrases; matching
+consensus terms are flagged) and a project note that is printed in the report.
+
 The server runs on your machine and listens on `127.0.0.1` by default. Web-service tools still send
 genes to their providers unless **local only** is selected.
 
@@ -69,5 +73,7 @@ curl -X POST localhost:8765/api/v1/jobs/upload \
 | `deadline_s` | `60` | Time budget for the tool stage. |
 | `local_only` | `false` | Skip tools that send genes to external services. |
 | `genes_of_interest` | | Genes to highlight in the key-gene table. |
+| `pathways_of_interest` | | Substrings; consensus terms whose name contains one are flagged `pathway_of_interest`. |
+| `background_note` | | Free text about the experiment, printed in the summary and the report. Not a gene universe. |
 
 For analyses inside Python, the [Python API](PYTHON_API.md) is more direct than the REST API.

@@ -9,11 +9,11 @@ A first analysis in three steps. For details on each step see [Installation](INS
 git clone https://github.com/helenhuangmath/PathwayAgent.git
 cd PathwayAgent
 python -m venv .venv
-.venv/bin/pip install -e ".[dev]" scikit-learn
+.venv/bin/pip install -e ".[dev,landscape]"
 ```
 
-Python 3.11 or newer is required. `scikit-learn` is optional; it is used to build the term-landscape
-maps behind figure 08.
+Python 3.11 or newer is required. The `landscape` extra installs `scikit-learn`; it is optional and is
+used to build the term-landscape maps behind figure 08.
 
 ## 2. Build the gene-set library (one time)
 
@@ -69,10 +69,11 @@ hover, and a link to the PDF of every figure.
 
 ## Without R
 
-The R tools (`clusterprofiler`, `clusterprofiler_go`, `reactomepa`, `fgsea`) need R with
-clusterProfiler, fgsea, ReactomePA and org.Mm.eg.db / org.Hs.eg.db. If R is missing those tools are
-reported as skipped and the rest of the run continues. Point to a specific R with
-`PATHWAYAGENT_RSCRIPT=/path/to/Rscript`.
+The R tools (`clusterprofiler`, `clusterprofiler_go`, `reactomepa`, `fgsea`) need R with jsonlite,
+clusterProfiler and fgsea; `reactomepa` and `clusterprofiler_go` also need ReactomePA, GO.db and
+org.Mm.eg.db / org.Hs.eg.db. R is probed once per run. If Rscript or a package is missing, those
+tools are reported as `skipped: R package X missing` within a second or two and the rest of the run
+continues. Point to a specific R with `PATHWAYAGENT_RSCRIPT=/path/to/Rscript`.
 
 ## Next
 

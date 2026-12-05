@@ -37,19 +37,31 @@ def get(key: str):
 def put(key: str, value) -> None:
     with _lock:
         c = _conn()
-        c.execute("INSERT OR REPLACE INTO cache VALUES (?,?,?)", (key, time.time(), json.dumps(value)))
-        c.commit()
-        c.close()
+        try:
+            c.execute("INSERT OR REPLACE INTO cache VALUES (?,?,?)", (key, time.time(), json.dumps(value)))
+            c.commit()
+        finally:
+            c.close()
 
 
 def cached(namespace: str, payload, fn, enabled: bool = True, store_if=bool):
-    """Return fn() result, cached by (namespace, payload). Empty/failed results are not stored."""
+    """Return fn() result, cached by (namespace, payload). Empty/failed results are not stored.
+
+    The cache is an optimisation: when the answer cannot be stored (for example a response above SQLite's
+    size limit) or the cache file cannot be read, the answer is still returned.
+    """
     key = make_key(namespace, payload)
     if enabled:
-        hit = get(key)
+        try:
+            hit = get(key)
+        except sqlite3.Error:
+            hit = None
         if hit is not None:
             return hit, True
     val = fn()
     if enabled and store_if(val):
-        put(key, val)
+        try:
+            put(key, val)
+        except (sqlite3.Error, OverflowError, MemoryError):
+            pass
     return val, False

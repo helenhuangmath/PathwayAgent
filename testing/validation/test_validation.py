@@ -64,10 +64,11 @@ def test_null_calibration(lib):
 @pytest.mark.r
 def test_local_ora_matches_clusterprofiler(examples):
     from pathwayagent.adapters import REGISTRY
-    from pathwayagent.adapters.rtools import r_available
+    from pathwayagent.adapters.rtools import r_unavailable_reason
     from pathwayagent.core.inputs import parse_file
-    if not r_available():
-        pytest.skip("Rscript not available")
+    why = r_unavailable_reason()                # Rscript missing or broken, or an R package missing
+    if why:
+        pytest.skip(why)
     q, = parse_file(examples / "genels_ex_module4.txt")
     req, ctx = make_ctx([q], databases=["HALLMARK", "KEGG", "GO_MF"])
     a = REGISTRY["local_ora"]().run(q, ctx).records.set_index("term_key")

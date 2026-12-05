@@ -40,6 +40,7 @@ class LocalORA(Adapter):
     name, family, method, mode = "local_ora", "F1_ORA", "hypergeometric", "shared_library"
     databases = ("GO_BP", "GO_MF", "GO_CC", "KEGG", "REACTOME", "WIKIPATHWAYS", "HALLMARK", "DISGENET")
     version = "pathwayagent"
+    tests_whole_list = True
 
     def _run(self, q: QueryInput, ctx: RunContext):
         lib, r = ctx.library, ctx.request
@@ -99,18 +100,28 @@ class LocalGSEA(Adapter):
     def _run(self, q: QueryInput, ctx: RunContext):
         lib, r = ctx.library, ctx.request
         sig = pd.Series({g: s for g, s in q.scores.items() if g in ctx.universe_symbols})
-        frames = []
+        in_sig = set(sig.index)
+        # One blitzGSEA call over the sets of every selected database. blitzGSEA fits its null model on
+        # set sizes up to the largest set it is given; fitting it on the first database and reusing it
+        # for the others (as before 1.1.0) extrapolated the null for larger sets of later databases.
+        # Sets are reduced to the ranked genes and filtered by size first, so the anchors span exactly
+        # the tested sizes. Set ids carry their database prefix, so they are unique across databases.
+        gsets, db_of = {}, {}
         for db in self.covered(ctx):
-            rows = lib.db_rows([db])
-            gsets = {lib.sets["set_id"].iat[i]: lib.set_genes(i) for i in rows}
-            res = stats.gsea_blitz(sig, gsets, r.min_size, r.max_size)
-            if res.empty:
-                continue
-            res["database"] = db
-            frames.append(res)
-        if not frames:
+            for i in lib.db_rows([db]):
+                genes = [g for g in lib.set_genes(i) if g in in_sig]
+                if r.min_size <= len(genes) <= r.max_size:
+                    sid = lib.sets["set_id"].iat[i]
+                    gsets[sid] = genes
+                    db_of[sid] = db
+        if not gsets:
             return pd.DataFrame(), {}
-        res = pd.concat(frames, ignore_index=True)
+        res = stats.gsea_blitz(sig, gsets, r.min_size, r.max_size, fresh=True)
+        if res.empty:
+            return pd.DataFrame(), {}
+        res["database"] = res["set_id"].map(db_of)
+        # FDR within each database, as for every other tool (blitzGSEA's own FDR spans the whole call)
+        res["fdr"] = res.groupby("database")["pval"].transform(lambda p: stats.bh(p.to_numpy(dtype=float)))
         s = lib.sets.set_index("set_id")
         out = pd.DataFrame({
             "query": q.name, "tool": self.name, "method": self.method, "family": self.family,

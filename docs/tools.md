@@ -24,6 +24,10 @@ over-representation tools do not count as eight independent votes.
 `clusterprofiler` in shared-library mode reproduces `local_ora` exactly (this is tested), so it is
 reported as a cross-check and counted once.
 
+On a genome-wide ranked table (at least 1,000 ranked genes) these tools are skipped, with the reason in
+their status: the whole table is not a selected gene list. `metascape` is the exception, because its
+result was computed outside PathwayAgent on the list you gave it.
+
 ### Pre-ranked GSEA
 
 | Tool | Runs | Databases |
@@ -31,7 +35,10 @@ reported as a cross-check and counted once.
 | `local_gsea` (blitzGSEA) | local | GO BP/MF/CC, KEGG, Reactome, WikiPathways, Hallmark |
 | `fgsea` (fgseaMultilevel) | local, R | GO BP/MF/CC, KEGG, Reactome, WikiPathways, Hallmark |
 
-These need a genome-wide ranking of at least 1,000 genes.
+These need a genome-wide ranking of at least 1,000 genes. `local_gsea` runs blitzGSEA in a single
+process with a fixed seed, so a repeated run gives the same result (two runs agreed to rounding error,
+below 1e-13 in NES). The sets of all selected databases are scored in one blitzGSEA call, so a
+single null model covers every tested set size; adjusted P values are computed within each database.
 
 ### Rank tests
 
@@ -56,6 +63,28 @@ send genes to a web service are skipped whatever the preset.
 
 A tool that cannot run (no scores, no R, service unavailable, deadline reached) is reported with
 status `skipped`, `error` or `timeout`, and the run continues with the others.
+
+## Background
+
+`--universe` (API: `universe`) gives the background genes. Not every tool can apply it.
+
+| Applies the user background | Uses its own background |
+|---|---|
+| `local_ora`, `local_mhg`, `local_rank`, `local_gsea`, `gprofiler`, `gprofiler_ordered`, `enrichr`, `string`, `clusterprofiler`, `clusterprofiler_go`, `reactomepa`, `fgsea` | `reactome` (all of Reactome), `metascape` (as run on its site) |
+
+`enrichr` sends the list and the background to Enrichr's background endpoint (speedrichr); for mouse
+input the human-symbol libraries receive the human orthologs of both. `string` maps the background to
+STRING protein ids and sends them as `background_string_identifiers`. Both test only the list genes that
+are in the background, as the local tools do. Without a background, `enrichr` tests against the genes of
+the chosen library and `string` against the whole STRING proteome.
+
+When a background is supplied and a tool of the right-hand column ran, the run prints a warning that
+names it; the same sentence is in `summary.txt`, the HTML report and `methods.txt`, and
+`manifest.json` lists the tools under `universe.not_applied_by`. The P values of those tools then do
+not reflect your background.
+
+g:Profiler returns adjusted P values only. Its `pval` column is therefore empty and its terms are
+ranked by adjusted P.
 
 ## Metascape
 

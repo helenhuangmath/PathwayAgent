@@ -126,6 +126,7 @@ class Metascape(Adapter):
     name, family, method = "metascape", "F1_ORA", "hypergeometric (Metascape)"
     databases = tuple(_CATEGORY.values())
     version = "Metascape"
+    uses_user_universe = False        # the result was computed by Metascape with its own background
 
     @staticmethod
     def _package(q: QueryInput, ctx: RunContext) -> str | None:

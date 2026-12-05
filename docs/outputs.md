@@ -12,13 +12,14 @@ results/<run>/
 ├── manifest.json            parameters, versions, database information, timings
 └── <list>/
     ├── consensus_terms.tsv  every ROBUST, SUPPORTED and SINGLE-TOOL term: score, support, hit genes
-    ├── themes.tsv           terms grouped into themes
+    ├── themes.tsv           terms grouped into themes; `fragile` marks a theme whose best local term
+    │                        loses significance without any one of its hit genes
     ├── key_genes.tsv        genes ranked by their weight across themes
     ├── results.xlsx         the three tables above plus one sheet per tool
     ├── id_mapping.tsv       what each input gene was mapped to
     ├── theme_network.cyjs   theme network; opens in Cytoscape
     ├── tools/<tool>.tsv     harmonised results of each tool
-    └── figures/             vector PDFs with a PNG preview of each
+    └── figures/             vector PDFs with a 220-dpi PNG preview of each
 ```
 
 !!! note "After every run"
@@ -27,7 +28,10 @@ results/<run>/
 
 ## Figures
 
-Figures are vector PDF, 7.2 in wide, Arial 9–10 pt, NPG colours. In the order you would usually read
+Figures are vector PDF, 7.2 in wide, 9–10 pt Arial (or the first installed substitute: Helvetica,
+Liberation Sans, Arimo, Nimbus Sans, DejaVu Sans), NPG colours. Figure 08 needs the landscape tables
+that `pathwayagent db build` makes when scikit-learn is installed; without them the run prints a
+warning and leaves the figure out. In the order you would usually read
 them:
 
 | Figure | Question it answers |

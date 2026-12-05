@@ -33,27 +33,40 @@ def _progress(ev: dict):
                   f"lists={ev['queries']}", flush=True)
         elif ev["stage"] == "figures":
             print(f"[PathwayAgent] writing tables & figures for {ev['query']} …", flush=True)
+        for w in ev.get("warnings") or []:
+            print(f"[PathwayAgent] WARNING: {w}", flush=True)
     elif t == "done":
         print(f"[PathwayAgent] done in {ev['timings']['total_s']}s -> {ev['outdir']}", flush=True)
 
 
 def cmd_run(a):
-    from .core.inputs import parse_file
+    from .core.inputs import InputError, parse_file
     from .core.schema import AnalysisRequest
     from .knowledge.profile import load_profile
     from .pipeline import run_analysis
 
     queries = []
     for f in a.files:
-        qs = parse_file(f)
+        if not Path(f).is_file():
+            sys.exit(f"error: input file not found: {f}")
+        try:
+            qs = parse_file(f)
+        except InputError as exc:
+            sys.exit(f"error: {exc}")
+        if not qs:
+            sys.exit(f"error: No genes found in {f}")
         if a.lists:
             qs = [q for q in qs if q.name in a.lists]
         queries.extend(qs)
     if not queries:
-        sys.exit("No gene lists found in the input.")
+        sys.exit("error: No gene lists found in the input (check the names given to --lists).")
     universe = None
     if a.universe:
+        if not Path(a.universe).is_file():
+            sys.exit(f"error: background file not found: {a.universe}")
         universe = [x.strip() for x in Path(a.universe).read_text().replace(",", "\n").split() if x.strip()]
+        if not universe:
+            sys.exit(f"error: No genes found in the background file {a.universe}")
     tools = a.tools.split(",") if a.tools else PRESETS[a.preset]
     profile = load_profile(a.profile)
     metascape = {}
@@ -65,10 +78,17 @@ def cmd_run(a):
                           min_size=a.min_size, max_size=a.max_size, alpha=a.alpha, deadline_s=a.deadline,
                           local_only=a.local_only, profile=profile, metascape=metascape or None,
                           title=a.title or "PathwayAgent run")
-    run = run_analysis(req, outdir=a.out, on_event=_progress)
+    try:
+        run = run_analysis(req, outdir=a.out, on_event=_progress)
+    except FileNotFoundError as exc:                # no compiled library for the organism: message names the fix
+        sys.exit(f"error: {exc}")
     print(f"\nReport: {run.outdir / 'report.html'}\nSummary: {run.outdir / 'summary.txt'}")
     if a.print_summary:
         print((run.outdir / "summary.txt").read_text())
+    if all(not q.genes for q in run.request.queries):
+        # the report is written (it shows the mapping table), but nothing was tested: not a success
+        sys.exit(f"error: none of the input genes could be mapped to {run.request.organism} symbols, so "
+                 f"nothing was tested (see id_mapping.tsv in {run.outdir}).")
     return run
 
 
@@ -82,8 +102,11 @@ def cmd_db(a):
                 build_all(org)                      # term-landscape maps (needs scikit-learn)
             except ImportError as exc:
                 print(f"  (skipping term landscapes: {exc})")
-            from .adapters.rtools import RWorker, r_available
-            if r_available():                       # one-time org.db GO table for clusterprofiler_go
+            from .adapters.rtools import RWorker, r_unavailable_reason
+            why = r_unavailable_reason((ORGANISMS[org]["orgdb"], "GO.db", "AnnotationDbi"))
+            if why:                                 # R or its packages absent: say so and go on
+                print(f"  (R GO cache not built: {why})")
+            else:                                   # one-time org.db GO table for clusterprofiler_go
                 print(f"  caching org.db GO annotation for R ({org}; first time only, ~2 min) …")
                 w = RWorker()
                 try:
@@ -136,7 +159,8 @@ def main(argv=None):
     r.add_argument("--db", help=f"comma-separated databases (default: {','.join(DEFAULT_DATABASES)})")
     r.add_argument("--lists", nargs="*", help="only analyse these list names (multi-column files)")
     r.add_argument("--universe", help="background gene file (recommended)")
-    r.add_argument("--profile", help="project profile YAML (genes/pathways of interest, background)")
+    r.add_argument("--profile", help="project profile YAML: genes and pathways of interest to highlight, and a free-text note "
+                        "about the experiment (key `background`; it is not a gene universe, see --universe)")
     r.add_argument("--out", help="output directory (default results/<timestamp>)")
     r.add_argument("--min-size", type=int, default=DEFAULTS["min_size"])
     r.add_argument("--max-size", type=int, default=DEFAULTS["max_size"])

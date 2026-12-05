@@ -4,7 +4,7 @@
 
 If PathwayAgent contributes to a publication, please cite it:
 
-> Huang H. PathwayAgent: fast multi-tool pathway analysis with cross-tool consensus. Version 1.0.1, 2026.
+> Huang H. PathwayAgent: fast multi-tool pathway analysis with cross-tool consensus. Version 1.1.0, 2026.
 > <https://github.com/helenhuangmath/PathwayAgent>
 
 Machine-readable metadata is in

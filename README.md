@@ -10,7 +10,8 @@ themes, key genes, and figures ready for publication.
 - **Web app:** <https://helenhuangmath.github.io/PathwayAgent/launch/> opens PathwayAgent in your browser. The
   app runs on your own computer; start it by double-clicking `PathwayAgent.command` (macOS) or with
   `python -m pathwayagent serve`.
-- **Release:** [v1.0.1](https://github.com/helenhuangmath/PathwayAgent/releases/tag/v1.0.1), with installable
+- **Version:** 1.1.0 (changes in `CHANGELOG.md`). Latest published release:
+  [v1.0.1](https://github.com/helenhuangmath/PathwayAgent/releases/tag/v1.0.1), with installable
   packages, a worked example, and checksums attached.
 
 A worked example on real data (three CD8 T cell gene modules, with Metascape) is in `TUTORIAL.md`.
@@ -63,12 +64,17 @@ Download versioned packages from [GitHub Releases](https://github.com/helenhuang
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install -e ".[dev]" scikit-learn
+.venv/bin/pip install -e ".[dev,landscape]"      # the landscape extra adds scikit-learn (term-landscape maps)
 .venv/bin/python -m pathwayagent db build        # gene-set library, term maps, R GO cache (~5 min)
 ```
 
 R tools use `/usr/local/bin/Rscript` (arm64 R 4.3 with clusterProfiler, fgsea, ReactomePA, org.Mm/Hs.eg.db).
-To use a different R, set `PATHWAYAGENT_RSCRIPT`.
+To use a different R, set `PATHWAYAGENT_RSCRIPT`. R is probed once per run: every R tool needs jsonlite,
+clusterProfiler and fgsea; `reactomepa` also needs ReactomePA and the org database, `clusterprofiler_go` the
+org database and GO.db. When Rscript or a package is missing, the tool is reported as
+`skipped: R package X missing` and the run goes on. The R tools run in up to 4 R processes at once
+(`PATHWAYAGENT_R_WORKERS` sets the number). Tested with R 4.3.3 and Bioconductor 3.18 (clusterProfiler 4.10,
+fgsea 1.28, ReactomePA 1.46); with ggplot2 4.x, ggtree must be 4.0 or later.
 
 Generated state stays out of the source tree. If a `large_data/` folder exists beside the repository folder,
 the library and results are written there (`large_data/library/`, `large_data/results/`); otherwise they go to
@@ -107,12 +113,20 @@ curl localhost:8765/api/v1/jobs/<job_id>
 Input format is detected automatically:
 - one gene per line: gene list (ORA);
 - gene + score: ranked list;
-- DE table (gene, log2FoldChange, pvalue): ranked by signed −log10 p;
+- DE table: one ranked list. The score is the first of these that the table allows: a statistic column
+  (`stat`, `t`, `wald`, `statistic`, `score`); sign(fold change) × −log10(raw P); sign(fold change) ×
+  −log10(adjusted P) when there is no raw P column; the fold change alone; −log10(P) without a sign.
+  The last three are reported as a run warning, and `summary.txt` states the column used ("Ranked by").
+  The gene column is found by its header (gene, symbol, ...) or is the first non-numeric column. A table
+  with several numeric columns and none of the recognised names is rejected with a message that lists
+  its columns, instead of being ranked by its first numeric column;
 - several columns under a header row: one list per column. The header row is recognised by a header word
   (gene, module, cluster, list, set, up, down) or by column names built on a shared stem (`TEX_G1`, `TEX_G2`).
 
 A GSEA-type test needs a genome-wide ranking (≥1000 genes). For shorter ranked lists, such as a module
-with its Wald statistics, the ordered test (mHG) is used instead.
+with its Wald statistics, the ordered test (mHG) is used instead. For a genome-wide ranked table the
+over-representation tools are skipped (status `skipped`, with the reason): the whole table is not a
+selected gene list. To run them, supply the selected genes as a list.
 
 ## Tools
 
@@ -121,6 +135,13 @@ with its Wald statistics, the ordered test (mHG) is used instead.
 | Over-representation (Fisher / hypergeometric) | `local_ora`, `enrichr`, `gprofiler`, `reactome`, `string`, `clusterprofiler` (same gene sets as the local engine), `clusterprofiler_go` (org.db GO), `reactomepa`, `metascape` (imported result or MSBio) |
 | Pre-ranked GSEA | `local_gsea` (blitzGSEA), `fgsea` |
 | Rank tests | `local_mhg`, `gprofiler_ordered`, `local_rank` (Wilcoxon) |
+
+Background (`--universe`): the local tools, `gprofiler`, `gprofiler_ordered`, `enrichr` (through
+Enrichr's background endpoint), `string`, `clusterprofiler`, `clusterprofiler_go`, `reactomepa` and `fgsea`
+test against the genes you supply. `reactome` and an imported `metascape` result do not: they use their
+own background. When a background is
+given, the run warns which of these tools ran, and `summary.txt`, `methods.txt` and the report say so.
+g:Profiler returns adjusted P only, so its raw-P column is empty.
 
 Presets:
 - `quick`: local engine only, a few seconds;
@@ -141,7 +162,7 @@ Not yet implemented (they are listed in the tool output): WebGestalt (R package 
 - `report.html`: interactive report with one tab per list, sortable tables, a network you can hover, and a link to the PDF of every figure.
 - `summary.txt` · `methods.txt` (a methods paragraph with versions and citations) · `manifest.json` (parameters, versions, timings).
 - `<list>/consensus_terms.tsv`, `themes.tsv`, `key_genes.tsv`, `results.xlsx`, `tools/<tool>.tsv`, `theme_network.cyjs` (opens in Cytoscape).
-- `<list>/figures/*.pdf` (vector, Arial 9–10 pt, NPG colours) plus a `.png` preview of each (examples in `docs/figures/`):
+- `<list>/figures/*.pdf` (vector, Arial 9–10 pt or the first installed substitute such as Liberation Sans, NPG colours) plus a 220-dpi `.png` preview of each (examples in `docs/figures/`):
   - `01` consensus terms grouped by theme
   - `02` enrichment map of themes
   - `03` term × tool evidence bubbles
@@ -163,8 +184,9 @@ for very large or very general terms. A term needs support from ≥2 tools to re
 from ≥2 method families (when more than one ran) to reach ROBUST. clusterProfiler in shared-library
 mode reproduces `local_ora` exactly (tested), so it is reported but counted only once. Terms are grouped
 into themes by kappa similarity of their hit genes. Key genes are scored by their weighted membership
-in ROBUST/SUPPORTED themes, and a gene is flagged as a driver when removing it makes a theme lose
-significance.
+in ROBUST/SUPPORTED themes. A theme is marked `fragile` in `themes.tsv` when its best locally tested
+term would lose significance if the list held any one hit gene fewer; this is a property of the term,
+so no single gene is named as its driver.
 
 ## Example results
 
@@ -199,7 +221,7 @@ See [testing/README.md](testing/README.md) for the folder guide; the active Pyth
 
 If PathwayAgent contributes to a publication, please cite it (see `CITATION.cff`):
 
-> Huang H. PathwayAgent: fast multi-tool pathway analysis with cross-tool consensus. Version 1.0.1, 2026.
+> Huang H. PathwayAgent: fast multi-tool pathway analysis with cross-tool consensus. Version 1.1.0, 2026.
 
 `methods.txt` in every run folder gives a ready-made methods paragraph with the versions and citations of the
 underlying tools and databases.

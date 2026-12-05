@@ -22,6 +22,16 @@ class GeneMapper:
         self.upper = {}
         for s in g["symbol"]:
             self.upper.setdefault(s.upper(), s)
+        # Symbols used by the gene sets but absent from the gene table (for example a gene that the
+        # nomenclature source lists under another marker type) still map to themselves: a gene that can
+        # be tested must not be reported as unmapped.
+        gi = library_path(organism) / "gene_index.txt"
+        if gi.exists():
+            for s in gi.read_text().split("\n"):
+                s = s.strip()
+                if s and s not in self.official and s.upper() not in self.upper:
+                    self.official.add(s)
+                    self.upper[s.upper()] = s
         self.syn: dict[str, set] = {}
         for s, syns in zip(g["symbol"], g["synonyms"].fillna("")):
             for a in str(syns).split("|"):

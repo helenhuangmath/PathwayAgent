@@ -94,7 +94,10 @@ def pretty_msigdb(name: str, prefix: str) -> str:
 
 def mouse_gene_table(force: bool) -> tuple[pd.DataFrame, dict]:
     mrk = pd.read_csv(fetch(MGI + "MRK_List2.rpt", "MRK_List2.rpt", force), sep="\t", dtype=str)
-    mrk = mrk[(mrk["Status"] == "O") & (mrk["Marker Type"] == "Gene")]
+    # Genes, plus MGI's "polymorphic pseudogenes": loci that are pseudogenes in the C57BL/6 reference but
+    # functional genes in other strains and in gene-set databases (Mx1, Mx2, Oas1b, Cxcl11, H2-Ea, ...).
+    keep = (mrk["Marker Type"] == "Gene") | (mrk["Feature Type"] == "polymorphic pseudogene")
+    mrk = mrk[(mrk["Status"] == "O") & keep]
     genes = pd.DataFrame({
         "symbol": mrk["Marker Symbol"].values,
         "mgi": mrk["MGI Accession ID"].values,
