@@ -112,7 +112,7 @@ def test_bh_matches_reference():
 
 def test_ora_equals_fisher_exact(lib):
     rows = lib.db_rows(["HALLMARK"])
-    uni = lib.default_universe(["HALLMARK"])
+    uni = lib.annotated_genes(["HALLMARK"])
     rng = np.random.default_rng(0)
     target = rows[0]
     members = lib.set_gene_idx(target)
@@ -127,7 +127,7 @@ def test_ora_equals_fisher_exact(lib):
 
 def test_mhg_prefers_top_ranked(lib):
     rows = lib.db_rows(["HALLMARK"])
-    uni = lib.default_universe(["HALLMARK"])
+    uni = lib.annotated_genes(["HALLMARK"])
     members = lib.set_gene_idx(rows[3])
     others = np.setdiff1d(uni, members)[:300]
     ranked_top = np.concatenate([members[:25], others])
@@ -139,7 +139,7 @@ def test_mhg_prefers_top_ranked(lib):
 
 def test_rank_test_direction(lib):
     rows = lib.db_rows(["HALLMARK"])
-    uni = lib.default_universe(["HALLMARK"])
+    uni = lib.annotated_genes(["HALLMARK"])
     rng = np.random.default_rng(1)
     scored = rng.choice(uni, 3000, replace=False)
     scores = rng.normal(size=len(scored))

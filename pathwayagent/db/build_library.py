@@ -178,7 +178,7 @@ def go_metadata(force: bool) -> dict:
 
 def msigdb_sets(release: str, fname: str, force: bool) -> dict:
     url = f"{MSIGDB_BASE}{release}/{fname}"
-    return json.load(open(fetch(url, fname, force)))
+    return json.loads(fetch(url, fname, force).read_text(encoding="utf-8"))
 
 
 def build_sets(organism: str, genes: pd.DataFrame, orth: dict, force: bool) -> tuple[list, dict]:
@@ -296,7 +296,7 @@ def compile_library(organism: str, force: bool = False) -> Path:
     mat = sparse.csr_matrix((np.ones(len(rows), dtype=np.bool_), (rows, cols)),
                             shape=(len(records), len(gene_index)))
     sparse.save_npz(out / "membership.npz", mat)
-    (out / "gene_index.txt").write_text("\n".join(gene_index))
+    (out / "gene_index.txt").write_text("\n".join(gene_index), encoding="utf-8")
 
     sets = pd.DataFrame([{k: v for k, v in r.items() if k != "genes"} for r in records])
     sets["size"] = [len(r["genes"]) for r in records]
@@ -307,7 +307,7 @@ def compile_library(organism: str, force: bool = False) -> Path:
     for r in records:
         by_db[r["database"]].append(r)
     for db, recs in by_db.items():
-        with open(out / "gmt" / f"{db}.gmt", "w") as fh:
+        with open(out / "gmt" / f"{db}.gmt", "w", encoding="utf-8") as fh:
             for r in recs:
                 fh.write("\t".join([r["set_id"], r["name"].replace("\t", " ")] + r["genes"]) + "\n")
 
@@ -317,7 +317,7 @@ def compile_library(organism: str, force: bool = False) -> Path:
         "n_genes_in_sets": len(set_genes), "n_genes_table": int(len(genes)),
         "build_seconds": round(time.time() - t0, 1),
     })
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"[library] {organism}: {len(records)} sets, {len(set_genes)} genes "
           f"({time.time() - t0:.0f}s) -> {out}")
     for db, n in manifest["n_sets"].items():

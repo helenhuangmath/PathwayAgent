@@ -1,0 +1,8 @@
+project: AML_200_genes
+organism: hsapiens
+background: >
+  200 genes drawn at random from a hand-curated pool of 322 genes tied to acute myeloid leukaemia
+  (recurrent mutations, fusion partners, transcription programs, stem-cell and surface markers,
+  signalling and drug targets). A positive-control list for the PathwayAgent tutorial, not an experiment.
+genes_of_interest: [FLT3, NPM1, DNMT3A, IDH1, IDH2, TP53, RUNX1, CEBPA, KIT, KMT2A, HOXA9, MEIS1, BCL2, CD33]
+pathways_of_interest: ["myeloid leukemia", "hematopoie", "transcriptional misregulation", "apoptosis"]

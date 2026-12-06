@@ -11,6 +11,7 @@ include pyproject.toml
 include mkdocs.yml
 include mkdocs_hooks.py
 include PathwayAgent.command
+include PathwayAgent.bat
 recursive-include docs *.md *.css *.png
 recursive-include testing *.py *.txt *.csv
 include testing/README.md

@@ -27,7 +27,7 @@ class GeneMapper:
         # be tested must not be reported as unmapped.
         gi = library_path(organism) / "gene_index.txt"
         if gi.exists():
-            for s in gi.read_text().split("\n"):
+            for s in gi.read_text(encoding="utf-8").split("\n"):
                 s = s.strip()
                 if s and s not in self.official and s.upper() not in self.upper:
                     self.official.add(s)

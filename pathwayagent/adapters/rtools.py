@@ -65,7 +65,8 @@ class RWorker:
                 out.put(json.loads(line[len("@@JSON@@"):]))
 
         proc = subprocess.Popen([self.rscript or RSCRIPT, "--vanilla", str(WORKER_R)], stdin=subprocess.PIPE,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
+                                encoding="utf-8", errors="replace")
         self._readers = [threading.Thread(target=self._reader, args=(proc.stdout, on_stdout), daemon=True),
                          threading.Thread(target=self._reader, args=(proc.stderr, err.append), daemon=True)]
         for t in self._readers:
@@ -337,14 +338,14 @@ class RAdapter(Adapter):
             w.stop()
 
     def _universe(self, ctx):
-        return sorted(ctx.universe_symbols) if ctx.user_universe else []
+        return sorted(ctx.universe_symbols) if ctx.explicit_universe else []
 
     @staticmethod
     def _genes_in(q: QueryInput, ctx: RunContext, always: bool = False) -> list:
         """List genes inside the background. clusterProfiler's enricher/enrichGO/enrichPathway count list genes
         outside the universe in the query size, so they must not be sent (with a 12,000-gene background
         clusterprofiler reported 0 significant terms where local_ora, the same test, reported 41)."""
-        if always or ctx.user_universe:
+        if always or ctx.explicit_universe:
             return [g for g in q.genes if g in ctx.universe_symbols]
         return list(q.genes)
 

@@ -8,6 +8,18 @@ python -m venv .venv
 .venv/bin/python -m pathwayagent db build
 ```
 
+On Windows (Command Prompt or PowerShell), the same three steps are:
+
+```bat
+py -3 -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+.venv\Scripts\python -m pathwayagent db build
+```
+
+In the commands on this site, replace `.venv/bin/` with `.venv\Scripts\` on Windows. To skip these
+steps, double-click the launcher (`PathwayAgent.command` on macOS, `PathwayAgent.bat` on Windows): it
+installs PathwayAgent on first use and starts the [web app](launch.md).
+
 The database build creates the gene-set library (several hundred MB). It is generated state and is never committed to Git.
 
 Where it goes: if a folder named `large_data/` exists next to the repository folder (the development layout, see below), the library is built in `large_data/library/` and run outputs go to `large_data/results/`. Otherwise they go to `library/` and `results/` inside the repository, both ignored by Git.
@@ -36,6 +48,9 @@ or importing the Python API. Without overrides, the fallback paths are relative 
 package location, which may not be writable in a shared Python environment.
 
 To install a versioned wheel, see the [small worked example](WORKED_EXAMPLE.md).
+
+Without `PATHWAYAGENT_RSCRIPT`, PathwayAgent uses the `Rscript` on your `PATH`. On Windows, set
+variables with `set NAME=value` (Command Prompt) or `$env:NAME = "value"` (PowerShell).
 
 `MPLCONFIGDIR` is useful on servers or sandboxes where the default Matplotlib cache directory is not writable.
 

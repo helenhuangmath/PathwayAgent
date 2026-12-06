@@ -66,7 +66,7 @@ def _cli(args, env_extra, timeout=300):
 
 def _planted_signature(lib, n=3000, seed=1):
     rng = np.random.default_rng(seed)
-    uni = lib.genes[lib.default_universe(["HALLMARK"])]
+    uni = lib.genes[lib.annotated_genes(["HALLMARK"])]
     members = lib.set_genes(lib.set_pos[IFN])
     genes = np.unique(np.concatenate([members, rng.choice(uni, n, replace=False)]))
     scores = rng.normal(size=len(genes)) + np.isin(genes, members) * 3.0
@@ -293,7 +293,7 @@ def test_item11_warns_about_a_tiny_background():
 
 def test_item11_counts_list_genes_outside_the_background(lib):
     g = ["Stat1", "Irf7", "Isg15", "Ifit1", "Oas1a"]
-    uni = [x for x in lib.genes[lib.default_universe(["HALLMARK"])][:500] if x not in ("Ifit1", "Oas1a")]
+    uni = [x for x in lib.genes[lib.annotated_genes(["HALLMARK"])][:500] if x not in ("Ifit1", "Oas1a")]
     _, warns = _prepare([QueryInput("m", list(g), raw_genes=list(g))], universe=uni + ["Stat1", "Irf7", "Isg15"])
     assert any("[m] 2 of 5 mapped genes are not in the background" in w for w in warns), warns
 
@@ -443,7 +443,7 @@ def test_item23_background_warning_names_the_tools_that_ignore_it(lib):
                                "enrichr", "string"]) is None
     # a local-only run with a background has nothing to report
     g = ["Stat1", "Irf7", "Isg15", "Mx1", "Oas1a", "Ifit1", "Ifit3", "Usp18", "Rsad2", "Bst2"]
-    uni = list(lib.genes[lib.default_universe(["HALLMARK"])])
+    uni = list(lib.genes[lib.annotated_genes(["HALLMARK"])])
     run = run_analysis(AnalysisRequest(queries=[QueryInput("m", list(g), raw_genes=list(g))], organism="mmusculus",
                                        databases=["HALLMARK"], tools=["local_ora"], universe=uni), make_outputs=False)
     assert run.tools_ignoring_universe == [] and not any("NOT applied" in w for w in run.warnings)

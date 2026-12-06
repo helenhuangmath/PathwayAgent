@@ -176,7 +176,7 @@ def test_genome_wide_ranked_table_end_to_end(tmp_path):
     require_library()
     lib = get_library("mmusculus")
     rng = np.random.default_rng(1)
-    annotated = lib.genes[lib.default_universe(["HALLMARK", "KEGG", "REACTOME"])]
+    annotated = lib.genes[lib.annotated_genes(["HALLMARK", "KEGG", "REACTOME"])]
     genes = list(rng.choice(annotated, 6000, replace=False))
     members = set(lib.set_genes(lib.set_pos["HALLMARK:HALLMARK_INTERFERON_ALPHA_RESPONSE"]))
     scores = {g: float(rng.normal() + (3.0 if g in members else 0.0)) for g in genes}

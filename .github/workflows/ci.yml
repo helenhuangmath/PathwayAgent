@@ -32,13 +32,46 @@ jobs:
 
       - name: Lint
         run: |
-          ruff check pathwayagent testing/conftest.py testing/unit testing/validation testing/live testing/package_smoke.py
+          ruff check pathwayagent testing/conftest.py testing/unit testing/validation testing/live testing/package_smoke.py testing/serve_smoke.py
 
       - name: Offline tests
         env:
           MPLCONFIGDIR: ${{ runner.temp }}/matplotlib
         run: |
           python -m pytest -m "not live" -ra
+
+  cross-platform:
+    # The web app must start on a user's Mac or PC: install the package, run the smoke test (a small
+    # analysis, the report, the web app routes) and start the server on Windows and macOS.
+    name: Smoke test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . httpx
+
+      - name: Command line and package smoke test
+        run: |
+          pathwayagent --help
+          python testing/package_smoke.py
+
+      - name: Web app starts on a real port
+        run: python testing/serve_smoke.py
 
   build:
     name: Build package

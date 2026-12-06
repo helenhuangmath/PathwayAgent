@@ -1,0 +1,148 @@
+PathwayAgent — pathway analysis report
+==============================================================================
+Run: 20261205_174506   organism: hsapiens   universe: 19804 genes (protein-coding genes of the human genome annotation (HGNC))
+Databases: GO_BP, GO_MF, GO_CC, KEGG, REACTOME, WIKIPATHWAYS, HALLMARK, DISGENET
+Tools requested: local_ora, local_mhg, local_gsea, local_rank, enrichr, gprofiler, gprofiler_ordered, reactome, string, clusterprofiler, clusterprofiler_go, reactomepa, fgsea, metascape
+Min/max set size: 10/500   alpha: 0.05   timings: {'prepare_s': 0.93, 'tools_s': 30.48, 'consensus_s': 3.53}
+Project note (from the profile): 200 genes drawn at random from a hand-curated pool of 322 genes tied to acute myeloid leukaemia (recurrent mutations, fusion partners, transcription programs, stem-cell and surface markers, signalling and drug targets). A positive-control list for the PathwayAgent tutorial, not an experiment.
+WARNING: No background universe supplied: using the 19,804 protein-coding genes of the human genome annotation (HGNC). Supplying the detected/expressed genes is recommended.
+
+##############################################################################
+# aml_200genes: 200 input genes, 200 mapped
+##############################################################################
+Tools:
+  local_ora            ok          0.5s   3300 significant /   9053 tested  
+  local_mhg            skipped     0.0s      0 significant /      0 tested  needs a ranked list (gene + score)
+  local_gsea           skipped     0.0s      0 significant /      0 tested  needs a ranked list (gene + score)
+  local_rank           skipped     0.0s      0 significant /      0 tested  needs a ranked list (gene + score)
+  enrichr              ok          6.2s   4060 significant /   9522 tested  
+  gprofiler            ok          4.7s   3118 significant /   8112 tested  
+  gprofiler_ordered    skipped     0.0s      0 significant /      0 tested  needs a ranked list (gene + score)
+  reactome             ok          1.3s    420 significant /   1134 tested  
+  string               ok          4.7s   2059 significant /   2059 tested  
+  clusterprofiler      ok         22.9s   3300 significant /   9053 tested  
+  clusterprofiler_go   ok         22.2s   1434 significant /   4538 tested  
+  reactomepa           ok         30.5s    227 significant /    830 tested  
+  fgsea                skipped     0.0s      0 significant /      0 tested  needs a ranked list (gene + score)
+  metascape            skipped     0.0s      0 significant /      0 tested  no Metascape result for this list: analyse it at metascape.org, download 'All in One Zip F
+  NOTE: clusterprofiler runs the same hypergeometric test on the same gene sets as local_ora: p-values agree on 9051 shared terms (max |Δlog10 p| = 2.1e-14). It is reported per tool as a cross-check but counted once in the consensus.
+
+Consensus: 2699 ROBUST, 1930 SUPPORTED, 1702 SINGLE-TOOL terms
+
+Top consensus terms:
+    1. [ROBUST     ] Granulocytic Sarcoma (DISGENET)  score=100.0  tools=2/2  best padj=5e-16  genes: ABL1,ANPEP,CBFB,CD33,CD34,CD99,FLT3,KMT2A,KRAS,MPO
+    2. [ROBUST     ] Infant Acute Lymphoblastic Leukemia (DISGENET)  score=99.9  tools=2/2  best padj=1.5e-16  genes: AFF1,CD19,CDK6,CDKN2A,CDKN2B,DCK,ETV6,FLT3,KMT2A,RUNX1T1
+    3. [ROBUST     ] Hyperdiploid B Acute Lymphoblastic Leukemia (DISGENET)  score=99.9  tools=2/2  best padj=2.2e-15  genes: CD19,CD34,CDKN2A,CEBPE,CREBBP,ETV6,FLT3,GATA1,KMT2A,KRAS
+    4. [ROBUST     ] Leukemia secondary (DISGENET)  score=99.9  tools=2/2  best padj=1.1e-11  genes: ABL1,CBFA2T3,CD200,CD34,CSF3R,FLT3,KMT2A,NCAM1,RUNX1
+    5. [ROBUST     ] Signaling by FLT3 ITD and TKD mutants (REACTOME)  score=99.9  tools=6/6  best padj=8.1e-13  genes: BCL2L1,FLT3,GAB2,KRAS,NRAS,PIM1,PTPN11,STAT5A,STAT5B
+    6. [ROBUST     ] FLT3 signaling in disease (REACTOME)  score=99.9  tools=6/6  best padj=1.6e-13  genes: BCL2L1,CBL,ETV6,FLT3,GAB2,KRAS,NRAS,PIM1,PTPN11,STAT5A
+    7. [ROBUST     ] Childhood Acute Myeloid Leukemia (DISGENET)  score=99.9  tools=2/2  best padj=6.9e-41  genes: AFDN,ASXL2,BCL2,BIRC5,CBFA2T3,CD19,CD33,CD34,CD38,CREBBP
+    8. [ROBUST     ] Refractory anaemia with excess blasts (DISGENET)  score=99.9  tools=2/2  best padj=5.1e-15  genes: BCL2,CBL,CD34,CDKN2B,CHEK1,CSF3,KMT2A,MECOM,NCAM1,RUNX1
+    9. [ROBUST     ] Chromosome 8, trisomy (DISGENET)  score=99.9  tools=2/2  best padj=3.6e-29  genes: ABL1,ANPEP,CASP3,CD19,CD33,CD34,CD38,CD99,CDK6,CSF3
+   10. [ROBUST     ] Hematopoetic Myelodysplasia (DISGENET)  score=99.9  tools=2/2  best padj=5.1e-16  genes: CDKN2B,CREBBP,EGR1,GATA1,GATA2,KRAS,LYL1,RUNX1,SAMD9,SAMD9L
+   11. [ROBUST     ] Acute Undifferentiated Leukemia (DISGENET)  score=99.9  tools=2/2  best padj=7.6e-30  genes: ABL1,ANPEP,CD34,CD38,CTSG,DEK,DNMT3B,FLT3,GATA1,GATA2
+   12. [ROBUST     ] Therapy-related myelodysplastic syndrome (DISGENET)  score=99.9  tools=2/2  best padj=1.1e-14  genes: ASXL2,CD34,CD38,CDKN2A,CDKN2B,CREBBP,GATA2,KAT6A,KMT2A,NUP98
+   13. [ROBUST     ] Adult Acute Myeloblastic Leukemia (DISGENET)  score=99.8  tools=2/2  best padj=7.7e-36  genes: ABCC1,AURKA,BCL2,BCL2L1,BCORL1,CBFB,CD33,CD34,CDKN2A,CDKN2B
+   14. [ROBUST     ] Undifferentiated leukemia (DISGENET)  score=99.8  tools=2/2  best padj=1.9e-24  genes: CD34,CD38,CTSG,DNMT3B,FLT3,GATA1,GATA2,IL3,KDM1A,KMT2A
+   15. [ROBUST     ] Acute myeloid leukemia (WIKIPATHWAYS)  score=99.8  tools=4/4  best padj=1.2e-28  genes: AKT1,BCL2A1,BRAF,CEBPE,FCGR1A,FLT3,GLI1,IL3,ITGAM,KRAS
+   16. [ROBUST     ] Juvenile Myelomonocytic Leukemia (DISGENET)  score=99.8  tools=2/2  best padj=1.2e-39  genes: ABL1,AKT1,BRAF,CALR,CBL,CD34,CD38,CDKN2A,CDKN2B,CSF2RA
+   17. [ROBUST     ] Myeloid neoplasm (DISGENET)  score=99.8  tools=2/2  best padj=1.9e-18  genes: ABL1,CSF3,EGR1,ETV6,GATA2,KDM5A,KMT2A,MPL,NUP98,PTPN11
+   18. [ROBUST     ] Acute Megakaryocytic Leukemias (DISGENET)  score=99.8  tools=2/2  best padj=2.5e-36  genes: ABL1,AKT1,ANPEP,AURKA,BCL2L1,BIRC5,CBFA2T3,CD34,CD38,CXCR4
+   19. [ROBUST     ] Mastocytosis, Systemic (DISGENET)  score=99.7  tools=2/2  best padj=2.5e-21  genes: AKT1,BCL2,BRD4,CBFB,CBL,CD34,FLT3,LIN28B,MTOR,NRAS
+   20. [ROBUST     ] Leukemia, Myelomonocytic, Chronic (DISGENET)  score=99.7  tools=2/2  best padj=3.2e-30  genes: ABL1,BCORL1,BIRC5,BRAF,CBL,CD274,CD34,CD68,CDKN2B,CREBBP
+
+Pathways of interest (myeloid leukemia, hematopoie, transcriptional misregulation, apoptosis): 47 significant consensus term(s) match
+    7. [ROBUST     ] Childhood Acute Myeloid Leukemia (DISGENET)  score=99.9  best padj=6.9e-41
+   15. [ROBUST     ] Acute myeloid leukemia (WIKIPATHWAYS)  score=99.8  best padj=1.2e-28
+   21. [ROBUST     ] Cytogenetically normal acute myeloid leukemia (DISGENET)  score=99.7  best padj=1.5e-18
+   25. [ROBUST     ] Acute Myeloid Leukemia Arising from Previous Myelodysplastic (DISGENET)  score=99.7  best padj=2.6e-12
+   26. [ROBUST     ] Acute myeloid leukemia, minimal differentiation (DISGENET)  score=99.7  best padj=1.7e-11
+   28. [ROBUST     ] Acute myeloid leukemia (KEGG)  score=99.6  best padj=2.6e-27
+   36. [ROBUST     ] secondary acute myeloid leukemia (DISGENET)  score=99.4  best padj=3.6e-16
+   38. [ROBUST     ] Acute Myeloid Leukemia (AML-M2) (DISGENET)  score=99.4  best padj=8.1e-26
+   41. [ROBUST     ] Chronic myeloid leukemia (KEGG)  score=99.4  best padj=1.1e-22
+   43. [ROBUST     ] Acute Myeloid Leukemia, M1 (DISGENET)  score=99.3  best padj=2e-23
+   44. [ROBUST     ] Hematopoietic Neoplasms (DISGENET)  score=99.2  best padj=1.2e-33
+   53. [ROBUST     ] Transcriptional misregulation in cancer (KEGG)  score=98.7  best padj=4.3e-35
+   66. [ROBUST     ] Hematopoietic stem cell differentiation (WIKIPATHWAYS)  score=98.2  best padj=2.4e-14
+  143. [ROBUST     ] Hematopoietic cell lineage (KEGG)  score=93.4  best padj=1.2e-12
+  208. [ROBUST     ] hematopoietic progenitor cell differentiation (GO_BP)  score=88.7  best padj=6.2e-12
+
+Themes (terms clustered by shared genes across databases):
+  T1  [ROBUST     ] Signaling by FLT3 ITD and TKD mutants  score=119.9  15 terms from KEGG|REACTOME|WIKIPATHWAYS  core genes: STAT5B,STAT5A,PTPN11,GAB2,JAK1,KRAS,AKT1,CBL
+  T2  [ROBUST     ] Acute myeloid leukemia  score=119.7  8 terms from DISGENET|KEGG|WIKIPATHWAYS  core genes: BRAF,KRAS,RAF1,MAPK1,NRAS,AKT1,PIK3CD,STAT5A
+  T3  [ROBUST     ] Congenital neutropenia  score=109.6  4 terms from DISGENET|WIKIPATHWAYS  core genes: CD34,CSF3,CXCR4,GATA2,BCL2,CSF3R,ELANE,RUNX1
+  T4  [ROBUST     ] negative regulation of leukocyte cell-cell adhesion  score=108.5  4 terms from DISGENET|GO_BP  core genes: CD274,CDKN2A,CTLA4,HAVCR2,IDO1,LGALS1,PTPN11,AKT1
+  T5  [ROBUST     ] regulation of myeloid cell differentiation  score=107.4  3 terms from GO_BP|REACTOME  core genes: GATA2,RARA,RUNX1,TAL1,CEBPB,CSF3,CSF3R,GATA1
+  T6  [ROBUST     ] Adenoid Cystic Carcinoma  score=104.5  2 terms from DISGENET|WIKIPATHWAYS  core genes: BCORL1,CREBBP,KAT6A,KDM6A,MYB,MYCN,NOTCH1,SETD2
+  T7  [ROBUST     ] Granulocytic Sarcoma  score=100.0  11 terms from DISGENET  core genes: FLT3,KMT2A,CD34,RUNX1,ETV6,ABL1,CD19,CDKN2A
+  T8  [ROBUST     ] Childhood Acute Myeloid Leukemia  score=99.9  4 terms from DISGENET  core genes: BCL2,CD33,FLT3,GATA2,IDH1,KMT2A,KRAS,NRAS
+  T9  [ROBUST     ] Refractory anaemia with excess blasts  score=99.9  5 terms from DISGENET  core genes: KMT2A,RUNX1,CSF3,MECOM,ETV6,CD34,CDKN2B,SRSF2
+  T10 [ROBUST     ] Chromosome 8, trisomy  score=99.9  4 terms from DISGENET  core genes: CD19,CD34,CD38,ETV6,KMT2A,PTPRC,RUNX1,ABL1
+
+Key genes for follow-up:
+    1. RUNX1        score= 2380.9  in 27 theme(s) (Acute myeloid leukemia | Congenital neutropenia | negative regulation of leukocyte cell-cell adhesion | regulation of my); h
+    2. CDKN2A       score= 2241.5  in 30 theme(s) (Acute myeloid leukemia | negative regulation of leukocyte cell-cell adhesion | Adenoid Cystic Carcinoma | Granulocytic S); h
+    3. BCL2         score= 2084.0  in 30 theme(s) (Signaling by FLT3 ITD and TKD mutants | Congenital neutropenia | Granulocytic Sarcoma | Childhood Acute Myeloid Leukemia); h
+    4. CD34         score= 1868.8  in 24 theme(s) (Congenital neutropenia | Granulocytic Sarcoma | Childhood Acute Myeloid Leukemia | Refractory anaemia with excess blasts); h
+    5. FLT3         score= 1674.1  in 22 theme(s) (Signaling by FLT3 ITD and TKD mutants | Acute myeloid leukemia | Congenital neutropenia | Granulocytic Sarcoma | Childho); h
+    6. NRAS         score= 1671.9  in 24 theme(s) (Signaling by FLT3 ITD and TKD mutants | Acute myeloid leukemia | Granulocytic Sarcoma | Childhood Acute Myeloid Leukemia); h
+    7. AKT1         score= 1481.7  in 22 theme(s) (Signaling by FLT3 ITD and TKD mutants | Acute myeloid leukemia | Congenital neutropenia | negative regulation of leukocy); h
+    8. KRAS         score= 1448.7  in 20 theme(s) (Signaling by FLT3 ITD and TKD mutants | Acute myeloid leukemia | Congenital neutropenia | Adenoid Cystic Carcinoma | Gra); h
+    9. KMT2A        score= 1309.0  in 17 theme(s) (regulation of myeloid cell differentiation | Granulocytic Sarcoma | Childhood Acute Myeloid Leukemia | Refractory anaemi); h
+   10. TERT         score= 1261.9  in 19 theme(s) (negative regulation of leukocyte cell-cell adhesion | Granulocytic Sarcoma | Refractory anaemia with excess blasts | Chr); h
+   11. CD44         score= 1235.5  in 21 theme(s) (Acute myeloid leukemia | Adenoid Cystic Carcinoma | Granulocytic Sarcoma | Childhood Acute Myeloid Leukemia | Chromosome); h
+   12. ETV6         score= 1223.0  in 18 theme(s) (Signaling by FLT3 ITD and TKD mutants | Granulocytic Sarcoma | Childhood Acute Myeloid Leukemia | Refractory anaemia wit); h
+   13. STAT5A       score= 1145.8  in 17 theme(s) (Signaling by FLT3 ITD and TKD mutants | Acute myeloid leukemia | Congenital neutropenia | negative regulation of leukocy); h
+   14. CXCR4        score= 1133.3  in 21 theme(s) (Congenital neutropenia | Adenoid Cystic Carcinoma | Granulocytic Sarcoma | Childhood Acute Myeloid Leukemia | Chromosome); h
+   15. BRAF         score= 1130.9  in 15 theme(s) (Acute myeloid leukemia | Chromosome 8, trisomy | Juvenile Myelomonocytic Leukemia | Liposarcoma, Dedifferentiated | Phil); h
+
+Top 5 terms per tool:
+  local_ora:
+      Acute leukemia                                                         DISGENET     padj=6.7e-61  k=77
+      Precursor T-Cell Lymphoblastic Leukemia-Lymphoma                       DISGENET     padj=9.7e-56  k=68
+      Myeloid Leukemia                                                       DISGENET     padj=1.5e-55  k=73
+      Acute Promyelocytic Leukemia                                           DISGENET     padj=2e-52  k=69
+      Neoplasm, Residual                                                     DISGENET     padj=4e-41  k=46
+  enrichr:
+      Leukemia, Myelocytic, Acute                                            DISGENET     padj=9.6e-134  k=162
+      leukemia                                                               DISGENET     padj=4.6e-103  k=148
+      Leukemogenesis                                                         DISGENET     padj=1.1e-89  k=102
+      Acute lymphocytic leukemia                                             DISGENET     padj=1.6e-78  k=101
+      MYELODYSPLASTIC SYNDROME                                               DISGENET     padj=8.6e-74  k=89
+  gprofiler:
+      positive regulation of cellular process                                GO_BP        padj=6e-48  k=155
+      positive regulation of biological process                              GO_BP        padj=5.6e-46  k=157
+      hemopoiesis                                                            GO_BP        padj=3.4e-41  k=71
+      positive regulation of macromolecule metabolic process                 GO_BP        padj=3e-40  k=113
+      positive regulation of metabolic process                               GO_BP        padj=1.5e-39  k=116
+  reactome:
+      Developmental Biology                                                  REACTOME     padj=1.3e-13  k=95
+      Cytokine Signaling in Immune system                                    REACTOME     padj=1e-11  k=63
+      Immune System                                                          REACTOME     padj=1e-11  k=111
+      Transcriptional regulation of granulopoiesis                           REACTOME     padj=1e-11  k=17
+      FLT3 signaling in disease                                              REACTOME     padj=3.2e-11  k=14
+  string:
+      Positive regulation of cellular process                                GO_BP        padj=1.2e-44  k=158
+      Positive regulation of biological process                              GO_BP        padj=2e-42  k=159
+      Regulation of cell population proliferation                            GO_BP        padj=6.6e-36  k=85
+      Positive regulation of macromolecule metabolic process                 GO_BP        padj=2.2e-35  k=111
+      Regulation of gene expression                                          GO_BP        padj=3e-35  k=136
+  clusterprofiler:
+      Acute leukemia                                                         DISGENET     padj=6.7e-61  k=77
+      Precursor T-Cell Lymphoblastic Leukemia-Lymphoma                       DISGENET     padj=9.7e-56  k=68
+      Myeloid Leukemia                                                       DISGENET     padj=1.5e-55  k=73
+      Acute Promyelocytic Leukemia                                           DISGENET     padj=2e-52  k=69
+      Neoplasm, Residual                                                     DISGENET     padj=4e-41  k=46
+  clusterprofiler_go:
+      regulation of hemopoiesis                                              GO_BP        padj=1.4e-16  k=34
+      regulation of lymphocyte activation                                    GO_BP        padj=1.4e-16  k=37
+      mononuclear cell differentiation                                       GO_BP        padj=1.4e-16  k=36
+      myeloid cell differentiation                                           GO_BP        padj=2.2e-16  k=34
+      positive regulation of cell activation                                 GO_BP        padj=8e-16  k=32
+  reactomepa:
+      FLT3 signaling in disease                                              REACTOME     padj=1.3e-10  k=11
+      Signaling by CSF3 (G-CSF)                                              REACTOME     padj=1.3e-10  k=11
+      Signaling by FLT3 ITD and TKD mutants                                  REACTOME     padj=1.3e-10  k=9
+      Interleukin-3, Interleukin-5 and GM-CSF signaling                      REACTOME     padj=1.2e-09  k=12
+      FLT3 Signaling                                                         REACTOME     padj=1.3e-09  k=11

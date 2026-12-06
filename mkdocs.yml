@@ -63,6 +63,7 @@ nav:
 not_in_nav: |
   RELEASING.md
   releases/*
+  examples/
 
 markdown_extensions:
   - admonition
