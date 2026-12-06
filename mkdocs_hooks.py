@@ -6,8 +6,8 @@ A page in ``docs/`` that contains a line of the form
 
 has that line replaced by the named file (path relative to the repository root). Image
 and link targets written for the repository root (``docs/figures/x.png``) are rewritten
-to be relative to ``docs/``. This keeps TUTORIAL.md and CHANGELOG.md as the single
-source for both GitHub and the site.
+to be relative to ``docs/``. This keeps README.md, TUTORIAL.md, and CHANGELOG.md as the
+single sources for GitHub and the site.
 """
 from __future__ import annotations
 
