@@ -50,7 +50,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 .badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:700;color:#fff;white-space:nowrap}
 .b1{background:var(--t1)}.b2{background:var(--t2)}.b3{background:var(--t3)}
 .st-ok{color:var(--ok);font-weight:700}.st-error,.st-timeout{color:var(--bad);font-weight:700}.st-skipped,.st-empty{color:var(--grey-2)}
-.warn{padding:10px 15px;border-radius:4px;background:var(--orange);color:#fff;margin:8px 0;font-size:14px}
+.warn{padding:10px 15px;border-radius:4px;background:#b9540b;color:#fff;margin:8px 0;font-size:14px}
 img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
 figure{margin:0}figcaption{font-size:12px;text-align:right}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:15px}
@@ -247,8 +247,8 @@ total {run.timings.get('total_s', run.timings.get('tools_s', ''))}s · files: su
 </div>{note}{warn}</header>
 <nav class="tabs">{''.join(tabs)}</nav><main>{''.join(bodies)}</main>
 <details id="about"><summary>About PathwayAgent</summary><p>PathwayAgent runs several pathway-enrichment tools at once and combines
-them into a cross-tool consensus: robust themes, key genes and publication-ready figures. Developed by Hua Huang, Berger and Wherry labs,
-University of Pennsylvania. MIT License. Cite: Huang H. PathwayAgent: fast multi-tool pathway analysis with cross-tool consensus (2026).
+them into a cross-tool consensus: robust themes, key genes and publication-ready figures. Developed by Hua Huang,
+University of Pennsylvania. MIT License. Cite: Huang H. PathwayAgent: AI-Assisted Pathway Analysis and Interpretation (2026).
 Contact: <a href="mailto:helenhuang.math@gmail.com">helenhuang.math@gmail.com</a>. The methods paragraph with tool and database versions is in
 <a href="methods.txt" target="_blank">methods.txt</a>.</p></details>
 <div class="footer-border"></div><div class="footer-copyright">Copyright © 2026 Hua Huang. PathwayAgent is released under the MIT License.</div>

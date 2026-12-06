@@ -1,6 +1,4 @@
-# PathwayAgent
-
-## PathwayAgent: AI-Assisted Pathway Analysis and Interpretation
+# PathwayAgent: AI-Assisted Pathway Analysis and Interpretation
 
 Pathway enrichment analysis is essential for interpreting large-scale genomic data and uncovering biological processes and molecular mechanisms underlying cellular phenotypes. However, different analytical methods and pathway databases can produce variable results, making comprehensive and reliable biological interpretation challenging.
 
@@ -23,95 +21,13 @@ A worked example on real data (three CD8 T cell gene modules, with Metascape) is
 A human example that uses every tool (200 acute myeloid leukaemia genes) is in
 `docs/examples/test_AML_200genes/tutorial_aml.md`.
 
-## What it produces
+## Installation
 
-Every gene list gets a consensus table, themes, key genes and nine publication-ready figures. The two
-below come from the tutorial run (module `TEX_G1` of exhausted CD8 T cells, eight tools plus Metascape).
-
-![Consensus pathways by theme](docs/figures/TEX_G1_01_consensus_bar.png)
-
-*Figure 01. Top consensus terms, grouped into themes (T1–T10). Bar length is the 0–100 consensus score,
-opacity is the evidence tier, and the label is the number of hit genes.*
-
-![Evidence per tool](docs/figures/TEX_G1_03_evidence_bubble.png)
-
-*Figure 03. The same terms, one column per tool. Bubble size and colour give −log10 adjusted P; a grey dot
-means tested but not significant; a dash means the tool does not cover that database. Complement and
-interferon γ response are Hallmark sets, so only Local ORA and Enrichr can see them.*
-
-| Key genes × themes | Agreement between tools |
-|---|---|
-| ![Key genes](docs/figures/TEX_G1_06_gene_theme_heatmap.png) | ![Tool overlap](docs/figures/TEX_G1_07_tool_overlap.png) |
-
-*Figures 06 and 07. Left: which genes carry which theme (Casp3 spans interferon, complement and IL-2/STAT5;
-Aurkb and Mad2l1 drive the mitotic themes). Right: Jaccard overlap of each tool's significant terms. No
-pair exceeds about 0.33, which is why a cross-tool consensus is needed at all.*
-
-More figures, with explanations, are in `TUTORIAL.md`. The images in `docs/figures/` are 300-dpi renders;
-every run writes a vector PDF beside each figure.
-
-### A human example: 200 acute myeloid leukaemia genes
-
-A second worked example runs a human gene list through every tool: 200 genes drawn from a curated
-pool of acute myeloid leukaemia (AML) genes. The list is a positive control, so the expected themes
-are known, and they come out on top. The figures below are from the plain-list run (eight
-over-representation tools).
-
-![AML consensus terms by theme](docs/examples/test_AML_200genes/figures/list_01_consensus_bar.png)
-
-*Figure 01. FLT3 signalling, the KEGG and WikiPathways AML pathways and myeloid differentiation lead
-the consensus. The lower themes are DisGeNET disease terms.*
-
-| Evidence per tool | Enrichment map of themes |
-|---|---|
-| ![AML evidence per tool](docs/examples/test_AML_200genes/figures/list_03_evidence_bubble.png) | ![AML theme network](docs/examples/test_AML_200genes/figures/list_02_theme_network.png) |
-
-*Figures 03 and 02. Left: Reactome terms are supported by six tools, KEGG and WikiPathways terms by
-four, DisGeNET terms by the two tools that cover that database. Right: the terms inside each theme,
-linked by shared hit genes.*
-
-| Key genes | Term landscape (GO biological process) |
-|---|---|
-| ![AML key genes](docs/examples/test_AML_200genes/figures/list_05_key_gene_bubble.png) | ![AML term landscape](docs/examples/test_AML_200genes/figures/list_08_landscape_GO_BP.png) |
-
-*Figures 05 and 08. Left: `RUNX1`, `CDKN2A`, `BCL2`, `CD34` and `FLT3` carry the most themes; `^` marks
-the genes of interest given in the project profile. Right: the significant GO terms on a fixed map of
-all terms.*
-
-The same genes were also run as a scored list and as a genome-wide ranked table, which brings in the
-rank-based tools. The table is simulated: the 200 genes were shifted upwards among all protein-coding
-genes.
-
-| Ranked table: evidence per tool | Ranked table: fgsea |
-|---|---|
-| ![AML ranked evidence](docs/examples/test_AML_200genes/figures/ranked_03_evidence_bubble.png) | ![AML fgsea](docs/examples/test_AML_200genes/figures/ranked_tool_fgsea_dotplot.png) |
-
-*Left: GSEA (`local_gsea`, `fgsea`), the rank-sum test and the two ordered tests agree on the leukaemia
-pathways. Right: the top terms of one tool.*
-
-The commands, the inputs and three single-file HTML reports are in
-[`docs/examples/test_AML_200genes/`](docs/examples/test_AML_200genes/tutorial_aml.md).
-
-PathwayAgent is research software. The core package is usable, tested offline, and documented,
-but the public repository should keep generated libraries, result folders, and local virtual environments
-out of Git.
-
-## Python API and small example
-
-See [the Python API reference](docs/PYTHON_API.md) for request parameters, return values,
-progress callbacks, and failure handling. A [small interferon example](docs/WORKED_EXAMPLE.md)
-is included in both the wheel and source distribution:
+Clone the repository from GitHub, then install it into a virtual environment:
 
 ```bash
-python -m pathwayagent.examples.interferon --out results/interferon
-```
-
-Build the mouse database first using the setup below. The example runs locally without R or web services.
-Download versioned packages from [GitHub Releases](https://github.com/helenhuangmath/PathwayAgent/releases).
-
-## Setup (one time)
-
-```bash
+git clone https://github.com/helenhuangmath/PathwayAgent.git
+cd PathwayAgent
 python -m venv .venv
 .venv/bin/pip install -e ".[dev,landscape]"      # the landscape extra adds scikit-learn (term-landscape maps)
 .venv/bin/python -m pathwayagent db build        # gene-set library, term maps, R GO cache (~5 min)
@@ -177,6 +93,109 @@ A GSEA-type test needs a genome-wide ranking (≥1000 genes). For shorter ranked
 with its Wald statistics, the ordered test (mHG) is used instead. For a genome-wide ranked table the
 over-representation tools are skipped (status `skipped`, with the reason): the whole table is not a
 selected gene list. To run them, supply the selected genes as a list.
+
+## Python API and small example
+
+See [the Python API reference](docs/PYTHON_API.md) for request parameters, return values,
+progress callbacks, and failure handling. A [small interferon example](docs/WORKED_EXAMPLE.md)
+is included in both the wheel and source distribution:
+
+```bash
+python -m pathwayagent.examples.interferon --out results/interferon
+```
+
+Build the mouse database first using the [installation](#installation) steps above. The example runs locally without R or web services.
+Download versioned packages from [GitHub Releases](https://github.com/helenhuangmath/PathwayAgent/releases).
+
+## What it produces
+
+Every gene list gets a consensus table, themes, key genes and nine publication-ready figures. The two
+below come from the tutorial run (module `TEX_G1` of exhausted CD8 T cells, eight tools plus Metascape).
+
+![Consensus pathways by theme](docs/figures/TEX_G1_01_consensus_bar.png)
+
+*Figure 01. Top consensus terms, grouped into themes (T1–T10). Bar length is the 0–100 consensus score,
+opacity is the evidence tier, and the label is the number of hit genes.*
+
+![Evidence per tool](docs/figures/TEX_G1_03_evidence_bubble.png)
+
+*Figure 03. The same terms, one column per tool. Bubble size and colour give −log10 adjusted P; a grey dot
+means tested but not significant; a dash means the tool does not cover that database. Complement and
+interferon γ response are Hallmark sets, so only Local ORA and Enrichr can see them.*
+
+**Key genes × themes**
+
+![Key genes](docs/figures/TEX_G1_06_gene_theme_heatmap.png)
+
+*Figure 06. Key genes by theme. Casp3 spans interferon, complement and IL-2/STAT5. Aurkb and Mad2l1 drive the mitotic themes.*
+
+**Agreement between tools**
+
+![Tool overlap](docs/figures/TEX_G1_07_tool_overlap.png)
+
+*Figure 07. Jaccard overlap between each tool's significant terms. No pair exceeds about 0.33, which is why a cross-tool consensus is needed.*
+
+More figures, with explanations, are in `TUTORIAL.md`. The images in `docs/figures/` are 300-dpi renders;
+every run writes a vector PDF beside each figure.
+
+### A human example: 200 acute myeloid leukaemia genes
+
+A second worked example runs a human gene list through every tool: 200 genes drawn from a curated
+pool of acute myeloid leukaemia (AML) genes. The list is a positive control, so the expected themes
+are known, and they come out on top. The figures below are from the plain-list run (eight
+over-representation tools).
+
+![AML consensus terms by theme](docs/examples/test_AML_200genes/figures/list_01_consensus_bar.png)
+
+*Figure 01. FLT3 signalling, the KEGG and WikiPathways AML pathways and myeloid differentiation lead
+the consensus. The lower themes are DisGeNET disease terms.*
+
+**Evidence per tool**
+
+![AML evidence per tool](docs/examples/test_AML_200genes/figures/list_03_evidence_bubble.png)
+
+*Figure 03. Reactome terms are supported by six tools, KEGG and WikiPathways terms by four, and DisGeNET terms by the two tools that cover that database.*
+
+**Enrichment map of themes**
+
+![AML theme network](docs/examples/test_AML_200genes/figures/list_02_theme_network.png)
+
+*Figure 02. Terms within each theme are linked by shared hit genes.*
+
+**Key genes**
+
+![AML key genes](docs/examples/test_AML_200genes/figures/list_05_key_gene_bubble.png)
+
+*Figure 05. `RUNX1`, `CDKN2A`, `BCL2`, `CD34` and `FLT3` carry the most themes. The `^` marks genes of interest given in the project profile.*
+
+**Term landscape (GO biological process)**
+
+![AML term landscape](docs/examples/test_AML_200genes/figures/list_08_landscape_GO_BP.png)
+
+*Figure 08. Significant GO terms appear on a fixed map of all terms.*
+
+The same genes were also run as a scored list and as a genome-wide ranked table, which brings in the
+rank-based tools. The table is simulated: the 200 genes were shifted upwards among all protein-coding
+genes.
+
+**Ranked table: evidence per tool**
+
+![AML ranked evidence](docs/examples/test_AML_200genes/figures/ranked_03_evidence_bubble.png)
+
+*GSEA (`local_gsea`, `fgsea`), the rank-sum test and the two ordered tests agree on the leukaemia pathways.*
+
+**Ranked table: fgsea**
+
+![AML fgsea](docs/examples/test_AML_200genes/figures/ranked_tool_fgsea_dotplot.png)
+
+*The top terms from fgsea.*
+
+The commands, the inputs and three single-file HTML reports are in
+[`docs/examples/test_AML_200genes/`](docs/examples/test_AML_200genes/tutorial_aml.md).
+
+PathwayAgent is research software. The core package is usable, tested offline, and documented,
+but the public repository should keep generated libraries, result folders, and local virtual environments
+out of Git.
 
 ## Tools
 
@@ -274,7 +293,7 @@ See [testing/README.md](https://github.com/helenhuangmath/PathwayAgent/blob/main
 
 If PathwayAgent contributes to a publication, please cite it (see `CITATION.cff`):
 
-> Huang H. PathwayAgent: fast multi-tool pathway analysis with cross-tool consensus. Version 1.1.0, 2026.
+> Huang H. PathwayAgent: AI-Assisted Pathway Analysis and Interpretation. Version 1.1.0, 2026.
 
 `methods.txt` in every run folder gives a ready-made methods paragraph with the versions and citations of the
 underlying tools and databases.
