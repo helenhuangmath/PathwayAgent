@@ -3,12 +3,14 @@
 ## Quick Local Install
 
 ```bash
+git clone https://github.com/helenhuangmath/PathwayAgent.git
+cd PathwayAgent
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m pathwayagent db build
 ```
 
-On Windows (Command Prompt or PowerShell), the same three steps are:
+On Windows (Command Prompt or PowerShell), the steps after cloning are:
 
 ```bat
 py -3 -m venv .venv

@@ -247,8 +247,8 @@ total {run.timings.get('total_s', run.timings.get('tools_s', ''))}s · files: su
 </div>{note}{warn}</header>
 <nav class="tabs">{''.join(tabs)}</nav><main>{''.join(bodies)}</main>
 <details id="about"><summary>About PathwayAgent</summary><p>PathwayAgent runs several pathway-enrichment tools at once and combines
-them into a cross-tool consensus: robust themes, key genes and publication-ready figures. Developed by Hua Huang, Berger and Wherry labs,
-University of Pennsylvania. MIT License. Cite: Huang H. PathwayAgent: fast multi-tool pathway analysis with cross-tool consensus (2026).
+them into a cross-tool consensus: robust themes, key genes and publication-ready figures. Developed by Hua Huang,
+University of Pennsylvania. MIT License. Cite: Huang H. PathwayAgent: AI-Assisted Pathway Analysis and Interpretation (2026).
 Contact: <a href="mailto:helenhuang.math@gmail.com">helenhuang.math@gmail.com</a>. The methods paragraph with tool and database versions is in
 <a href="methods.txt" target="_blank">methods.txt</a>.</p></details>
 <div class="footer-border"></div><div class="footer-copyright">Copyright © 2026 Hua Huang. PathwayAgent is released under the MIT License.</div>
