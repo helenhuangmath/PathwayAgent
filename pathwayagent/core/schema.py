@@ -18,6 +18,71 @@ RECORD_COLUMNS = [
 ]
 
 
+class Note(str):
+    """A run message with a level: 'info' (how the run was set up, good news), 'warning' (read before
+    interpreting the results) or 'error' (nothing could be tested). It is a str, so existing code that
+    stores, prints or serialises warnings keeps working."""
+    level = "warning"
+
+    def __new__(cls, text: str, level: str = "warning"):
+        obj = super().__new__(cls, text)
+        obj.level = level
+        return obj
+
+
+def note_level(message) -> str:
+    return getattr(message, "level", "warning")
+
+
+def split_notes(messages, names) -> tuple[list, dict]:
+    """Separate the messages about one list ('[name] text') from those about the whole run.
+    Returns (run messages, {list name: [messages without the prefix]}); levels are kept."""
+    general, per = [], {n: [] for n in names}
+    for m in messages:
+        text = str(m)
+        name = next((n for n in sorted(per, key=len, reverse=True) if text.startswith(f"[{n}] ")), None)
+        if name is None:
+            general.append(m)
+        else:
+            per[name].append(Note(text[len(name) + 3:], note_level(m)))
+    return general, per
+
+
+def safe_folder(name: str) -> str:
+    """File-system-safe folder name for a list name (never empty, never '.' or '..')."""
+    s = "".join(c if c.isalnum() or c in "-_." else "_" for c in str(name)).strip(".")
+    return s[:80] or "list"
+
+
+def assign_names(queries: list) -> list:
+    """Give every list a distinct name and a distinct output folder; returns the notes to show.
+
+    Results, tables and folders are found by list name, so two lists with one name would share one
+    result. A later duplicate is renamed (name_2). Names that differ only in characters that are not
+    allowed in a folder name ('up genes' / 'up_genes'), or only in case, keep their names and get
+    separate folders.
+    """
+    notes, names, folders = [], set(), set()
+    for q in queries:
+        base = str(q.name).strip() or "list"
+        name, k = base, 1
+        while name in names:
+            k += 1
+            name = f"{base}_{k}"
+        if name != base:
+            notes.append(Note(f"More than one list is named '{base}': a later one is reported as '{name}'."))
+        q.name = name
+        names.add(name)
+        base_f = safe_folder(name)
+        folder, k = base_f, 1
+        while folder.casefold() in folders:
+            k += 1
+            folder = f"{base_f}_{k}"
+        q.folder = folder
+        folders.add(folder.casefold())
+    return notes
+
+
 def empty_records() -> pd.DataFrame:
     return pd.DataFrame(columns=RECORD_COLUMNS)
 
@@ -60,6 +125,7 @@ class QueryInput:
     mapping: Optional[pd.DataFrame] = None           # ID-mapping report
     score_source: str = ""                           # how the scores were derived from the input table
     notes: list[str] = field(default_factory=list)   # input-parsing notes, shown as run warnings
+    folder: str = ""                                 # output folder of this list (set by the pipeline)
 
     @property
     def is_ranked(self) -> bool:
@@ -102,9 +168,10 @@ class AdapterResult:
     version: str = ""
     method: str = ""
     extra: dict = field(default_factory=dict)             # e.g. native tables for figures
+    alpha: float = DEFAULTS["alpha"]                      # significance level of the run (set by the pipeline)
 
     def summary(self) -> dict:
-        n_sig = int((self.records["padj"] < 0.05).sum()) if len(self.records) else 0
+        n_sig = int((self.records["padj"] < self.alpha).sum()) if len(self.records) else 0
         return {"tool": self.tool, "query": self.query, "status": self.status, "message": self.message,
                 "runtime_s": round(self.runtime_s, 2), "n_tested": int(len(self.records)),
                 "n_significant": n_sig, "databases": self.databases, "family": self.family,

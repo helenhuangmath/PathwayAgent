@@ -17,6 +17,7 @@ Recognised shapes (auto-detected):
 """
 from __future__ import annotations
 
+import csv
 import io
 import os
 import re
@@ -55,13 +56,28 @@ def _normalise(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
 
 
+def _row_names_header(text: str, sep: str) -> bool:
+    """True when the header row is one field shorter than every data row: the layout written by R's
+    write.table(), where the row names (the genes) have no column name."""
+    rows = [r for r in csv.reader(io.StringIO("\n".join(text.split("\n", 21)[:21])), delimiter=sep) if r]
+    return len(rows) >= 2 and all(len(r) == len(rows[0]) + 1 for r in rows[1:])
+
+
 def _read_table(text: str) -> pd.DataFrame:
     text = _normalise(text)
     first = text.split("\n", 1)[0]
     sep = "\t" if "\t" in first else ("," if "," in first else None)
+    if sep is None and "\n" in text:
+        # one score column written by R: the header is a single name, the rows are gene + value
+        second = text.split("\n", 2)[1]
+        alt = "\t" if "\t" in second else ("," if "," in second else None)
+        if alt and _row_names_header(text, alt):
+            sep = alt
     if sep is None:
         # whitespace / single column
         return pd.DataFrame({0: re.split(r"[\s;]+", text.strip())})
+    if _row_names_header(text, sep):
+        text = "gene" + sep + text
     try:
         return pd.read_csv(io.StringIO(text), sep=sep, header=None, dtype=str, keep_default_na=False)
     except pd.errors.ParserError as exc:        # e.g. a line with more fields than the first one
@@ -140,7 +156,10 @@ def _ranked(df: pd.DataFrame, numeric_cols: list[int], name: str) -> list[QueryI
             f"({', '.join(P_COLS + PADJ_COLS)}). Columns found: {found}. Rename the column to rank by, or "
             f"supply two columns (gene, score).")
     s = pd.Series(np.asarray(score, dtype=float), index=genes.values).dropna()
-    s = s[~s.index.duplicated(keep="first")]
+    if s.index.duplicated().any():
+        # a gene listed more than once keeps its most extreme score (first row on ties)
+        s = s.iloc[np.argsort(-s.abs().to_numpy(), kind="stable")]
+        s = s[~s.index.duplicated(keep="first")]
     s = s[[g != "" and g.lower() not in ("nan", "na", "none") for g in s.index]]
     if s.empty:
         return []
@@ -157,7 +176,9 @@ def parse_text(text: str, name: str = "query") -> list[QueryInput]:
     if "\n" not in norm.strip():
         # one line: gene separators may be commas, tabs, semicolons or spaces, unless a field is numeric
         tokens = [t for t in re.split(r"[\s,;]+", norm.strip()) if t]
-        if not any(_is_number(t) for t in tokens):
+        # a line of whole numbers is a list of numeric gene IDs (Entrez), not a gene with scores
+        all_ids = len(tokens) > 1 and all(t.strip("\"'").isdigit() for t in tokens)
+        if all_ids or not any(_is_number(t) for t in tokens):
             genes = _clean(tokens)
             if len(genes) > 1 and genes[0].lower() in HEADER_WORDS:
                 genes = genes[1:]
@@ -199,10 +220,27 @@ def parse_text(text: str, name: str = "query") -> list[QueryInput]:
     return out
 
 
-def parse_file(path: str | Path) -> list[QueryInput]:
-    path = Path(path)
-    if path.suffix.lower() in (".xlsx", ".xls"):
-        text = pd.read_excel(path, header=None, dtype=str).to_csv(sep="\t", index=False, header=False)
+EXCEL_SUFFIXES = (".xlsx", ".xls")
+
+
+def _excel_text(source) -> str:
+    """First sheet of an Excel workbook (a path or a binary file object) as tab-separated text."""
+    try:
+        df = pd.read_excel(source, header=None, dtype=str)
+    except Exception as exc:        # not a workbook, or the engine for this format is not installed
+        raise InputError(f"the Excel file cannot be read: {type(exc).__name__}: {exc}") from exc
+    return df.dropna(how="all").dropna(axis=1, how="all").to_csv(sep="\t", index=False, header=False)
+
+
+def parse_bytes(data: bytes, filename: str) -> list[QueryInput]:
+    """Parse the content of an uploaded file; the file name decides between Excel and text."""
+    path = Path(filename or "upload")
+    if path.suffix.lower() in EXCEL_SUFFIXES:
+        text = _excel_text(io.BytesIO(data))
     else:
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
-    return parse_text(text, name=re.sub(r"[^\w.-]+", "_", path.stem))
+        text = data.decode("utf-8-sig", errors="replace")
+    return parse_text(text, name=re.sub(r"[^\w.-]+", "_", path.stem) or "upload")
+
+
+def parse_file(path: str | Path) -> list[QueryInput]:
+    return parse_bytes(Path(path).read_bytes(), Path(path).name)

@@ -23,7 +23,7 @@ from .consensus.score import consensus, stability
 from .consensus.themes import build_themes
 from .core.idmap import get_mapper, guess_organism
 from .core.library import get_library
-from .core.schema import AdapterResult, AnalysisRequest, QueryInput, empty_records
+from .core.schema import AdapterResult, AnalysisRequest, Note, QueryInput, assign_names, empty_records
 from .knowledge.profile import interest_hits
 
 
@@ -31,6 +31,7 @@ from .knowledge.profile import interest_hits
 REPLICATES = {"clusterprofiler": "local_ora"}
 MAX_PARALLEL = 12          # tool tasks running at the same time
 MIN_UNIVERSE = 100         # a user background with fewer library genes than this gets a warning
+MINOR_FRACTION = 0.10      # fewer genes than this lost (unmapped, outside the default background): a note
 
 
 def _replicate_note(records: pd.DataFrame, rep: str, ref: str) -> str:
@@ -48,9 +49,11 @@ def _replicate_note(records: pd.DataFrame, rep: str, ref: str) -> str:
         agree = (f"p-values agree on {len(common)} shared terms (max |Δlog10 p| = {diff:.1e})" if diff < 1e-6 else
                  f"p-values DIFFER on {len(common)} shared terms (max |Δlog10 p| = {diff:.1e}); check the inputs")
     else:
+        diff = 0.0
         agree = "no shared terms to compare"
-    return (f"{rep} runs the same hypergeometric test on the same gene sets as {ref}: {agree}. "
-            f"It is reported per tool as a cross-check but counted once in the consensus.")
+    return Note(f"{rep} runs the same hypergeometric test on the same gene sets as {ref}: {agree}. "
+                f"It is reported per tool as a cross-check but counted once in the consensus.",
+                "info" if diff < 1e-6 else "warning")
 
 
 @dataclass
@@ -99,7 +102,7 @@ def background_warning(ran_tools) -> str | None:
 
 
 def prepare(request: AnalysisRequest) -> tuple[RunContext, list[str]]:
-    warnings = []
+    warnings = list(assign_names(request.queries))
     if request.organism in (None, "", "auto"):
         request.organism = guess_organism([g for q in request.queries for g in q.genes])
     lib = get_library(request.organism)
@@ -112,23 +115,33 @@ def prepare(request: AnalysisRequest) -> tuple[RunContext, list[str]]:
             # input -> symbol, mapped genes only. The report column is not used for this: with pandas 3 it
             # has dtype str and an unmapped gene is NaN there, which is truthy.
             sym = {g: s for g, s in zip(report["input"], report["symbol"]) if isinstance(s, str) and s}
-            sc = {}
+            sc, n_dup = {}, 0
             for g, s in q.scores.items():
                 m = sym.get(g)
-                if m and m not in sc:
-                    sc[m] = s
+                if not m:
+                    continue
+                if m in sc:
+                    n_dup += 1
+                    if abs(s) <= abs(sc[m]):       # one symbol, several input rows: the most extreme score
+                        continue
+                sc[m] = s
             q.scores = sc
+            if n_dup:
+                q.notes.append(f"{n_dup} input row(s) map to a gene symbol that is already in the list: each "
+                               f"such gene keeps its most extreme score")
             mapped = [g for g, _ in sorted(sc.items(), key=lambda kv: -kv[1])]
         q.genes = mapped
         for note in q.notes:
             warnings.append(f"[{q.name}] {note}")
         n_un = int((report["symbol"].isna()).sum())
         if n_un and not mapped:
-            warnings.append(f"[{q.name}] none of the {len(report)} input genes could be mapped to "
-                            f"{request.organism} symbols: nothing can be tested for this list (see id_mapping.tsv)")
+            warnings.append(Note(f"[{q.name}] none of the {len(report)} input genes could be mapped to "
+                                 f"{request.organism} symbols: nothing can be tested for this list (see "
+                                 f"id_mapping.tsv)", "error"))
         elif n_un:
-            warnings.append(f"[{q.name}] {n_un}/{len(report)} input genes could not be mapped "
-                            f"(see id_mapping.tsv)")
+            warnings.append(Note(f"[{q.name}] {n_un}/{len(report)} input genes could not be mapped "
+                                 f"(see id_mapping.tsv)",
+                                 "info" if n_un < MINOR_FRACTION * len(report) else "warning"))
     if request.universe:
         u_sym, _ = mapper.map(request.universe)
         uni = lib.gene_indices(u_sym)
@@ -149,23 +162,24 @@ def prepare(request: AnalysisRequest) -> tuple[RunContext, list[str]]:
         uni = lib.protein_coding_genes()
         if len(uni) >= MIN_UNIVERSE:
             kind = "protein_coding"
-            warnings.append(f"No background universe supplied: using the {len(uni):,} protein-coding genes of "
-                            f"the {_genome(request.organism)}. Supplying the detected/expressed genes is "
-                            f"recommended.")
+            warnings.append(Note(f"No background universe supplied: using the {len(uni):,} protein-coding genes "
+                                 f"of the {_genome(request.organism)}. Supplying the detected/expressed genes is "
+                                 f"recommended.", "info"))
             u_set = set(lib.genes[uni].tolist())
             for q in request.queries:
                 n_out = sum(g not in u_set for g in q.genes)
                 if n_out:
-                    warnings.append(f"[{q.name}] {n_out} of {len(q.genes)} mapped genes are not protein-coding: "
-                                    f"they are outside the default background and are not tested by the tools "
-                                    f"that use it")
+                    warnings.append(Note(f"[{q.name}] {n_out} of {len(q.genes)} mapped genes are not "
+                                         f"protein-coding: they are outside the default background and are not "
+                                         f"tested by the tools that use it",
+                                         "info" if n_out < MINOR_FRACTION * len(q.genes) else "warning"))
         else:
             # gene table without feature types (a library not built by `pathwayagent db build`)
             kind = "annotated"
             uni = lib.annotated_genes(request.databases)
-            warnings.append("No background universe supplied and the gene table of this library has no "
-                            "feature types: using all genes annotated in the selected databases "
-                            "(Enrichr-style). Supplying the detected/expressed genes is recommended.")
+            warnings.append(Note("No background universe supplied and the gene table of this library has no "
+                                 "feature types: using all genes annotated in the selected databases "
+                                 "(Enrichr-style). Supplying the detected/expressed genes is recommended.", "info"))
     ctx = RunContext(request, lib, mapper, uni, set(lib.genes[uni].tolist()), user_uni, kind)
     return ctx, warnings
 
@@ -195,6 +209,7 @@ def run_tools(tasks: list[tuple[QueryInput, str]], ctx: RunContext, deadline_s: 
     gate = threading.Semaphore(MAX_PARALLEL)
     stop = threading.Event()
     adapters = {}
+    alpha = ctx.request.alpha
 
     def work(key, adapter, q):
         with gate:
@@ -208,7 +223,9 @@ def run_tools(tasks: list[tuple[QueryInput, str]], ctx: RunContext, deadline_s: 
         done.put((key, res))
 
     for q, t in tasks:
-        key = (q.name, t)
+        key = (q.name, t)          # list names are unique: prepare() renames duplicates (assign_names)
+        if key in adapters:
+            raise ValueError(f"two lists are named '{q.name}': list names must be unique")
         adapters[key] = REGISTRY[t]()
         threading.Thread(target=work, args=(key, adapters[key], q), daemon=True, name=f"pathwayagent-{t}").start()
     _emit(on_event, type="stage", stage="tools_started", n_tasks=len(adapters))
@@ -222,6 +239,7 @@ def run_tools(tasks: list[tuple[QueryInput, str]], ctx: RunContext, deadline_s: 
             key, res = done.get(timeout=remaining)
         except queue.Empty:
             break
+        res.alpha = alpha
         results[key] = res
         _emit(on_event, type="tool_done", **res.summary())
     stop.set()
@@ -233,7 +251,7 @@ def run_tools(tasks: list[tuple[QueryInput, str]], ctx: RunContext, deadline_s: 
         except Exception:
             pass
         res = AdapterResult(key[1], key[0], "timeout", f"no answer within the {deadline_s:.0f}s deadline",
-                            deadline_s, family=adapter.family)
+                            deadline_s, family=adapter.family, alpha=alpha)
         results[key] = res
         _emit(on_event, type="tool_done", **res.summary())
     return results
@@ -244,7 +262,14 @@ def run_analysis(request: AnalysisRequest, outdir: str | Path | None = None,
     t0 = time.time()
     timings = {}
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-    outdir = Path(outdir) if outdir else RESULTS_DIR / run_id
+    if outdir:
+        outdir = Path(outdir)
+    else:
+        outdir, k = RESULTS_DIR / run_id, 1
+        while outdir.exists():             # a second run started within the same second
+            k += 1
+            outdir = RESULTS_DIR / f"{run_id}_{k}"
+        run_id = outdir.name
 
     ctx, warnings = prepare(request)
     if make_outputs:
@@ -273,9 +298,9 @@ def run_analysis(request: AnalysisRequest, outdir: str | Path | None = None,
     if make_outputs:
         from .db.landscape import LANDSCAPE_DBS
         if not any((ctx.library.path / f"landscape_{db}.parquet").exists() for db in LANDSCAPE_DBS):
-            late.append("Term-landscape figures (08_landscape_*) are not drawn: this library has no landscape "
-                        "tables. Install scikit-learn (pip install 'pathwayagent[landscape]') and run "
-                        "`pathwayagent db build` again to add them.")
+            late.append(Note("Term-landscape figures (08_landscape_*) are not drawn: this library has no "
+                             "landscape tables. Install scikit-learn (pip install 'pathwayagent[landscape]') "
+                             "and run `pathwayagent db build` again to add them.", "info"))
     warnings.extend(late)
     if late:
         _emit(on_event, type="stage", stage="warnings", warnings=late)
@@ -320,9 +345,9 @@ def run_analysis(request: AnalysisRequest, outdir: str | Path | None = None,
     if make_outputs:
         t_out = time.time()
         from .report.writer import write_outputs
-        write_outputs(run, ctx, on_event)
-        timings["outputs_s"] = round(time.time() - t_out, 2)
-    timings["total_s"] = round(time.time() - t0, 2)
+        # write_outputs sets outputs_s and total_s itself, just before the report that prints them
+        write_outputs(run, ctx, on_event, started=t0, outputs_started=t_out)
+    timings.setdefault("total_s", round(time.time() - t0, 2))
     if make_outputs:
         from .report.writer import write_manifest
         write_manifest(run)
