@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import platform
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -10,7 +11,9 @@ import pandas as pd
 
 from .. import __version__
 from ..config import DATABASES, FAMILIES
+from ..core.schema import note_level, safe_folder
 from ..viz import static as viz
+from .findings import key_findings, tool_problems
 from .html import render_html
 
 CONS_COLS = ["rank", "term_name", "database", "term_key", "tier_label", "consensus_score", "tool_support",
@@ -28,7 +31,12 @@ def _emit(cb, **ev):
 
 
 def _safe(name: str) -> str:
-    return "".join(c if c.isalnum() or c in "-_." else "_" for c in name)
+    return safe_folder(name)
+
+
+def query_folder(q) -> str:
+    """Output folder of a list: set by the pipeline (unique per run), else derived from its name."""
+    return getattr(q, "folder", "") or safe_folder(q.name)
 
 
 def write_query(qr, run, qdir: Path) -> dict:
@@ -36,6 +44,7 @@ def write_query(qr, run, qdir: Path) -> dict:
     (qdir / "tools").mkdir(exist_ok=True)
     figs = {}
     q = qr.query
+    alpha = run.request.alpha
     status = pd.DataFrame([r.summary() for r in qr.tool_results])
     status["databases"] = status["databases"].apply(lambda x: ",".join(x) if isinstance(x, list) else x)
     status.to_csv(qdir / "tool_status.tsv", sep="\t", index=False)
@@ -61,9 +70,9 @@ def write_query(qr, run, qdir: Path) -> dict:
         rec = r.records.sort_values("padj")
         rec.to_csv(qdir / "tools" / f"{_safe(r.tool)}.tsv", sep="\t", index=False)
         f1 = viz.tool_dotplot(rec, f"{q.name}: {viz.tool_label(r.tool)} top terms", qdir / "figures" / "tools" /
-                              f"{_safe(r.tool)}_dotplot")
+                              f"{_safe(r.tool)}_dotplot", alpha=alpha)
         f2 = viz.tool_network(rec, f"{q.name}: {viz.tool_label(r.tool)} enrichment map", qdir / "figures" / "tools" /
-                              f"{_safe(r.tool)}_network")
+                              f"{_safe(r.tool)}_network", alpha=alpha)
         figs[f"tool:{r.tool}"] = [x for x in (f1, f2) if x]
 
     from ..pipeline import REPLICATES
@@ -83,15 +92,17 @@ def write_query(qr, run, qdir: Path) -> dict:
             (qdir / "theme_network.cyjs").write_text(json.dumps({"elements": cy}), encoding="utf-8")
             figs["_cy"] = cy
         figs["evidence_bubble"] = viz.evidence_bubble(cons, th, tools_ran, tool_dbs,
-                                                      f"{q.name}: evidence per tool", F / "03_evidence_bubble")
+                                                      f"{q.name}: evidence per tool", F / "03_evidence_bubble",
+                                                      alpha=alpha)
         figs["theme_tool"] = viz.theme_tool_squares(qr.records, th, tools_ran,
-                                                    f"{q.name}: theme support across tools", F / "04_theme_tool")
+                                                    f"{q.name}: theme support across tools", F / "04_theme_tool",
+                                                    alpha=alpha)
         figs["key_gene_bubble"] = viz.key_gene_bubble(qr.key_genes, th, f"{q.name}: key genes",
                                                       F / "05_key_gene_bubble")
         figs["gene_theme"] = viz.gene_theme_heatmap(qr.key_genes, th, f"{q.name}: key genes × themes",
                                                     F / "06_gene_theme_heatmap")
         figs["tool_overlap"] = viz.tool_overlap(qr.records, tools_ran, f"{q.name}: agreement between tools",
-                                                F / "07_tool_overlap")
+                                                F / "07_tool_overlap", alpha=alpha)
         ms = next((r for r in qr.tool_results if r.tool == "metascape" and r.status == "ok"), None)
         if ms is not None:
             figs["metascape_clusters"] = viz.metascape_clusters(
@@ -126,6 +137,9 @@ def write_query(qr, run, qdir: Path) -> dict:
     return figs
 
 
+_LEVEL_WORD = {"info": "NOTE", "warning": "WARNING", "error": "ERROR"}
+
+
 def text_summary(run) -> str:
     L = []
     rq = run.request
@@ -139,7 +153,7 @@ def text_summary(run) -> str:
     if getattr(run, "project_note", ""):
         L.append(f"Project note (from the profile): {run.project_note}")
     for w in run.warnings:
-        L.append(f"WARNING: {w}")
+        L.append(f"{_LEVEL_WORD[note_level(w)]}: {w}")
     for qr in run.queries:
         q = qr.query
         m = q.mapping
@@ -156,8 +170,15 @@ def text_summary(run) -> str:
             s = r.summary()
             L.append(f"  {s['tool']:<20} {s['status']:<8} {s['runtime_s']:>6.1f}s  "
                      f"{s['n_significant']:>5} significant / {s['n_tested']:>6} tested  {s['message'][:90]}")
+        problems = tool_problems(qr)
+        if problems:
+            L.append(f"  WARNING: {problems}")
         for w in qr.warnings:
-            L.append(f"  NOTE: {w}")
+            L.append(f"  {_LEVEL_WORD[note_level(w)]}: {w}")
+        L.append("\nKey findings:")
+        for f in key_findings(qr, rq.alpha):
+            head = f"T{f['rank']} [{f['tier']}] {f['name']}: " if f["kind"] == "theme" else ""
+            L.append(f"  - {head}{f['text']}")
         c = qr.consensus
         if len(c):
             counts = c["tier_label"].value_counts()
@@ -166,7 +187,7 @@ def text_summary(run) -> str:
             L.append("\nTop consensus terms:")
             for r in c[c["tier"] > 0].head(20).itertuples():
                 genes = ",".join(r.hit_genes.split(";")[:10])
-                L.append(f"  {r.rank:>3}. [{r.tier_label:<11}] {r.term_name[:60]} ({r.database})  score={r.consensus_score:.1f}"
+                L.append(f"  {r.rank:>3}. [{r.tier_label:<11}] {str(r.term_name)[:60]} ({r.database})  score={r.consensus_score:.1f}"
                          f"  tools={r.tool_support}  best padj={r.best_padj:.2g}  genes: {genes}")
             pats = (rq.profile or {}).get("pathways_of_interest") or []
             if pats and "pathway_of_interest" in c.columns:
@@ -174,14 +195,14 @@ def text_summary(run) -> str:
                 L.append(f"\nPathways of interest ({', '.join(str(p) for p in pats)}): {len(hits)} significant "
                          f"consensus term(s) match")
                 for r in hits.head(15).itertuples():
-                    L.append(f"  {r.rank:>3}. [{r.tier_label:<11}] {r.term_name[:60]} ({r.database})  "
+                    L.append(f"  {r.rank:>3}. [{r.tier_label:<11}] {str(r.term_name)[:60]} ({r.database})  "
                              f"score={r.consensus_score:.1f}  best padj={r.best_padj:.2g}")
         if len(qr.themes):
             L.append("\nThemes (terms clustered by shared genes across databases):")
             for t in qr.themes.head(10).itertuples():
                 frag = "  [fragile: best local term loses significance without any one of its hit genes]" \
                     if getattr(t, "fragile", False) else ""
-                L.append(f"  T{t.theme_rank:<2} [{t.tier_label:<11}] {t.theme_name[:60]}  score={t.theme_score:.1f}"
+                L.append(f"  T{t.theme_rank:<2} [{t.tier_label:<11}] {str(t.theme_name)[:60]}  score={t.theme_score:.1f}"
                          f"  {t.n_terms} terms from {t.databases}  core genes: {','.join(t.core_genes.split(';')[:8])}"
                          f"{frag}")
         kg = qr.key_genes
@@ -195,7 +216,7 @@ def text_summary(run) -> str:
                 top = r.records.sort_values("padj").head(5)
                 L.append(f"  {r.tool}:")
                 for x in top.itertuples():
-                    L.append(f"      {x.term_name[:70]:<70} {x.database:<12} padj={x.padj:.2g}  k={x.overlap}")
+                    L.append(f"      {str(x.term_name)[:70]:<70} {x.database:<12} padj={x.padj:.2g}  k={x.overlap}")
     return "\n".join(L) + "\n"
 
 
@@ -253,11 +274,24 @@ def methods_text(run) -> str:
         "blitzGSEA (Lachmann et al. 2022), Metascape (Zhou et al. 2019), MSigDB (Liberzon et al. 2015).\n")
 
 
-def write_outputs(run, ctx, on_event=None):
+def write_outputs(run, ctx, on_event=None, started: float | None = None, outputs_started: float | None = None):
+    """Write every file of the run. With `started` (the time the run began) the timings of the run are
+    completed before the summary and the report are written, so both print the true total."""
     out = run.outdir
-    for qr in run.queries:
-        _emit(on_event, type="stage", stage="figures", query=qr.query.name)
-        write_query(qr, run, out / _safe(qr.query.name))
+    folders = set()
+    for i, qr in enumerate(run.queries):
+        folder = query_folder(qr.query)
+        if folder.casefold() in folders:         # lists not named by the pipeline (direct use of the writer)
+            folder = f"{folder}_{i + 1}"
+        folders.add(folder.casefold())
+        qr.query.folder = folder
+        _emit(on_event, type="stage", stage="figures", query=qr.query.name, index=i + 1, n=len(run.queries))
+        write_query(qr, run, out / folder)
+    now = time.time()
+    if outputs_started is not None:
+        run.timings["outputs_s"] = round(now - outputs_started, 2)
+    if started is not None:
+        run.timings["total_s"] = round(now - started, 2)
     (out / "summary.txt").write_text(text_summary(run), encoding="utf-8")
     (out / "methods.txt").write_text(methods_text(run), encoding="utf-8")
     (out / "report.html").write_text(render_html(run), encoding="utf-8")
@@ -274,7 +308,9 @@ def write_manifest(run):
         "universe": {"size": run.universe_size, "source": run.universe_source,
                      "not_applied_by": list(getattr(run, "tools_ignoring_universe", []) or [])},
         "library": run.library_manifest, "timings": run.timings, "warnings": run.warnings,
-        "queries": [{"name": qr.query.name, "n_genes_mapped": len(qr.query.genes), "ranked": qr.query.is_ranked,
+        "notes": [{"level": note_level(w), "text": str(w)} for w in run.warnings],
+        "queries": [{"name": qr.query.name, "folder": query_folder(qr.query),
+                     "n_genes_mapped": len(qr.query.genes), "ranked": qr.query.is_ranked,
                      "ranked_by": qr.query.score_source,
                      "tools": [r.summary() for r in qr.tool_results]} for qr in run.queries],
         "families": FAMILIES, "database_labels": DATABASES,

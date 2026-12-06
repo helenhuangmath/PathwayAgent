@@ -183,8 +183,9 @@ def _figure(w: float, h: float, legend_w: float = 1.35):
 class LegendColumn:
     """Stack size legends, colour bars and notes top-to-bottom in the legend axis."""
 
-    def __init__(self, fig, lax, x0: float = 0.12):
+    def __init__(self, fig, lax, x0: float = 0.12, fs: float = 8.5):
         self.fig, self.lax, self.y, self.x0 = fig, lax, 0.99, x0
+        self.fs, self.k = fs, fs / 8.5                         # text size; spacing grows with it
         fig.canvas.draw()
         self.h_in = lax.get_window_extent().height / fig.dpi   # legend axis height in inches
 
@@ -192,30 +193,30 @@ class LegendColumn:
         return inches / max(self.h_in, 1e-6)
 
     def title(self, text: str):
-        self.lax.text(self.x0, self.y, text, fontsize=9, fontweight="bold", va="top", ha="left")
-        self.y -= self._dy(0.2 + 0.13 * text.count("\n"))
+        self.lax.text(self.x0, self.y, text, fontsize=self.fs + 0.5, fontweight="bold", va="top", ha="left")
+        self.y -= self._dy((0.2 + 0.13 * text.count("\n")) * self.k)
 
     def sizes(self, title: str, values, to_size, marker="o", color="white", fmt="{:g}"):
         self.title(title)
         for v in values:
             s = to_size(v)
             r_in = np.sqrt(s) / 72 / 2
-            step = max(0.2, 2 * r_in + 0.07)
+            step = max(0.2 * self.k, 2 * r_in + 0.07)
             yc = self.y - self._dy(step / 2)
             self.lax.scatter([self.x0 + 0.12], [yc], s=s, marker=marker, facecolor=color, edgecolor=INK,
                              linewidths=0.6, clip_on=False)
-            self.lax.text(self.x0 + 0.34, yc, fmt.format(v), va="center", fontsize=8.5)
+            self.lax.text(self.x0 + 0.34, yc, fmt.format(v), va="center", fontsize=self.fs)
             self.y -= self._dy(step)
         self.y -= self._dy(0.12)
 
-    def colorbar(self, title: str, norm, cmap, height_in: float = 0.9):
+    def colorbar(self, title: str, norm, cmap, height_in: float = 0.9, ticks=None):
         if title:
             self.title(title)
         h = self._dy(height_in)
         cax = self.lax.inset_axes([self.x0, self.y - h, 0.12, h])
-        cb = self.fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax)
+        cb = self.fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax, ticks=ticks)
         cb.outline.set_linewidth(0.5)
-        cb.ax.tick_params(labelsize=8.5, width=0.5, length=2)
+        cb.ax.tick_params(labelsize=self.fs, width=0.5, length=2)
         self.y -= h + self._dy(0.22)
 
     def markers(self, title: str, items):
@@ -224,13 +225,13 @@ class LegendColumn:
         for label, kw in items:
             yc = self.y - self._dy(0.1)
             self.lax.scatter([self.x0 + 0.12], [yc], clip_on=False, **kw)
-            self.lax.text(self.x0 + 0.34, yc, label, va="center", fontsize=8.5)
-            self.y -= self._dy(0.2)
+            self.lax.text(self.x0 + 0.34, yc, label, va="center", fontsize=self.fs)
+            self.y -= self._dy(0.2 * self.k)
         self.y -= self._dy(0.1)
 
     def note(self, text: str):
-        self.lax.text(self.x0, self.y, text, fontsize=8.5, va="top", ha="left", color=INK2, linespacing=1.4)
-        self.y -= self._dy(0.16 * (text.count("\n") + 1) + 0.1)
+        self.lax.text(self.x0, self.y, text, fontsize=self.fs, va="top", ha="left", color=INK2, linespacing=1.4)
+        self.y -= self._dy(0.16 * self.k * (text.count("\n") + 1) + 0.1)
 
 
 # ───────────────────────────── per-tool figures ─────────────────────────────
@@ -244,7 +245,7 @@ def _n_hits(h) -> int:
     return len([g for g in re.split(r"[;,]", str(h)) if g.strip()])
 
 
-def tool_dotplot(rec: pd.DataFrame, title: str, path: Path, top: int = 15) -> str | None:
+def tool_dotplot(rec: pd.DataFrame, title: str, path: Path, top: int = 15, alpha: float = 0.05) -> str | None:
     """clusterProfiler-style dot plot: x = gene ratio, size = hit genes, colour = -log10 adj. P.
 
     For GSEA results (effect type NES) the gene ratio would be set size / ranked genes, which says
@@ -290,8 +291,8 @@ def tool_dotplot(rec: pd.DataFrame, title: str, path: Path, top: int = 15) -> st
     L.sizes("Leading-edge genes" if is_gsea else "Hit genes",
             sorted({max(1, round(kmax / 4)), max(2, round(kmax / 2)), kmax}), to_size)
     L.colorbar(MLOG_LABEL, norm, REDS)
-    if d["padj"].min() >= 0.05:
-        L.note("No term reaches\nadj. P < 0.05")
+    if d["padj"].min() >= alpha:
+        L.note(f"No term reaches\nadj. P < {alpha:g}")
     return _save(fig, path)
 
 
@@ -313,10 +314,11 @@ def cluster_terms(d: pd.DataFrame, cut: float = 0.3) -> np.ndarray:
     return fcluster(linkage(squareform(D, checks=False), "average"), t=1 - cut, criterion="distance")
 
 
-def tool_network(rec: pd.DataFrame, title: str, path: Path, top: int = 40, max_term_size: int = 1000) -> str | None:
+def tool_network(rec: pd.DataFrame, title: str, path: Path, top: int = 40, max_term_size: int = 1000,
+                 alpha: float = 0.05) -> str | None:
     """Enrichment map of one tool's top terms (very generic terms removed), clustered by shared hit genes."""
     r = rec[pd.to_numeric(rec["term_size"], errors="coerce").fillna(0) <= max_term_size]
-    d = r[r["padj"] < 0.05].sort_values("padj").drop_duplicates("term_key").head(top)
+    d = r[r["padj"] < alpha].sort_values("padj").drop_duplicates("term_key").head(top)
     if len(d) < 3:
         d = r.sort_values("padj").drop_duplicates("term_key").head(15)
     d = d[d["hit_genes"].astype(str).str.len() > 0].copy()
@@ -340,12 +342,13 @@ def tool_network(rec: pd.DataFrame, title: str, path: Path, top: int = 40, max_t
 
 # ───────────────────────────── enrichment map (network) ─────────────────────
 
-def _pack(boxes: list[tuple[float, float]], row_w: float, gap: float = 0.3):
-    """Shelf-pack boxes (width, height incl. label) into rows of width row_w; returns box centres."""
+def _pack(boxes: list[tuple[float, float]], row_w: float, gap: float = 0.3, vgap: float | None = None):
+    """Shelf-pack boxes (width, height incl. label) into rows of width row_w; returns box centres.
+    gap: space between boxes in a row; vgap: space between rows (default: gap)."""
     centres, x, y, row_h = [], 0.0, 0.0, 0.0
     for w, h in boxes:
         if x + w > row_w + 1e-9 and x > 0:
-            y -= row_h + gap
+            y -= row_h + (gap if vgap is None else vgap)
             x, row_h = 0.0, 0.0
         centres.append((x + w / 2, y - h / 2))
         x += w + gap
@@ -387,36 +390,62 @@ def enrichment_map(terms: pd.DataFrame, groups: list[dict], title: str, path: Pa
     K = kappa_matrix(X)
     kidx = {k: i for i, k in enumerate(keys)}
 
+    # the top-scoring terms of a group are marked in the network data (labels of the interactive viewer)
+    by = "score" if "score" in terms.columns and terms["score"].notna().any() else None
+
+    def _top(ks, n=2):
+        sub = terms.loc[ks]
+        sub = sub.sort_values(by, ascending=False) if by else sub.sort_values("padj")
+        return list(sub.index[:n])
+
+    FS_T = 8.5                                      # group label
+    single_h = _label_size("x\nx", FS_T)[1]
     boxes, locals_, rads = [], [], []
     for g in groups:
         n = len(g["keys"])
-        g["_text"] = _wrap(g["label"], 24, 3)
-        lw_, lh_ = _label_size(g["_text"])
         if n == 1:
-            lh_ = _label_size("x\nx\nx")[1]          # all single-term boxes share one height
-        if n == 1:
+            g["_num"] = {}
+            g["_text"] = _wrap(g["label"], 26, 2)
+            lw_ = _label_size(g["_text"], FS_T)[0]
             loc, r = {g["keys"][0]: np.zeros(2)}, 0.12
-        else:
-            G = nx.Graph()
-            G.add_nodes_from(g["keys"])
-            for a_ in range(n):
-                for b_ in range(a_ + 1, n):
-                    w = K[kidx[g["keys"][a_]], kidx[g["keys"][b_]]]
-                    if w >= 0.3:
-                        G.add_edge(g["keys"][a_], g["keys"][b_], weight=w)
-            loc = nx.spring_layout(G, weight="weight", seed=11, k=1.4 / np.sqrt(n), iterations=200)
-            arr = np.array(list(loc.values()))
-            arr = arr - arr.mean(axis=0)
-            arr = arr / (np.abs(arr).max() + 1e-9)
-            loc = dict(zip(loc.keys(), arr))
-            r = 0.16 + 0.135 * np.sqrt(n)
+            rads.append(r)
+            locals_.append(loc)
+            boxes.append((0.34 + lw_ + 0.05, max(0.3, single_h) + 0.08))     # node on the left, name beside it
+            continue
+        g["_num"] = {k: i + 1 for i, k in enumerate(_top(g["keys"]))}
+        g["_text"] = _wrap(g["label"], 24, 3)
+        lw_, lh_ = _label_size(g["_text"], FS_T)
+        G = nx.Graph()
+        G.add_nodes_from(g["keys"])
+        for a_ in range(n):
+            for b_ in range(a_ + 1, n):
+                w = K[kidx[g["keys"][a_]], kidx[g["keys"][b_]]]
+                if w >= 0.3:
+                    G.add_edge(g["keys"][a_], g["keys"][b_], weight=w)
+        loc = nx.spring_layout(G, weight="weight", seed=11, k=1.4 / np.sqrt(n), iterations=200)
+        arr = np.array(list(loc.values()))
+        arr = arr - arr.mean(axis=0)
+        arr = arr / (np.abs(arr).max() + 1e-9)
+        loc = dict(zip(loc.keys(), arr))
+        r = 0.16 + 0.135 * np.sqrt(n)
         rads.append(r)
         locals_.append(loc)
         boxes.append((max(2 * r + 0.25, lw_ + 0.1), 2 * r + 0.2 + lh_ + 0.06))
     plot_w = FULL_W - 0.15
-    centres = _pack(boxes, plot_w)
+    # multi-term themes in rows; the single-term themes (sorted last) as a compact block below them
+    n_multi = sum(len(g["keys"]) > 1 for g in groups)
+    centres = _pack(boxes[:n_multi], plot_w)
+    if n_multi < len(boxes):
+        below = min(c[1] - b[1] / 2 for c, b in zip(centres, boxes)) - 0.3 if n_multi else 0.0
+        centres += [(x, y + below) for x, y in _pack(boxes[n_multi:], plot_w, vgap=0.08)]
     pos = {}
     for g, (cx, cy), (bw, bh), r, loc in zip(groups, centres, boxes, rads, locals_):
+        if len(g["keys"]) == 1:
+            node_c = np.array([cx - bw / 2 + 0.16, cy])
+            pos[g["keys"][0]] = node_c
+            g["_label_x"], g["_label_y"] = node_c[0] + 0.18, cy
+            g["_node_c"], g["_r"] = node_c, r
+            continue
         node_c = np.array([cx, cy - bh / 2 + r + 0.1])            # cluster sits at the bottom of its box
         for k, v in loc.items():
             pos[k] = node_c + v * max(0.0, r - 0.12)
@@ -475,10 +504,13 @@ def enrichment_map(terms: pd.DataFrame, groups: list[dict], title: str, path: Pa
         ax.add_collection(LineCollection(segs_in, colors=EDGE_BLUE, linewidths=w_in, alpha=0.95, zorder=1))
 
     for g in groups:
-        if len(g["keys"]) > 1:
-            ax.add_patch(Ellipse(g["_node_c"], 2 * g["_r"] + 0.12, 2 * g["_r"] + 0.12, facecolor="white", lw=0.6,
-                                 ec=INK, zorder=0.5))
-        ax.text(g["_label_x"], g["_label_y"], g["_text"], ha="center", va="bottom", fontsize=8.5, color=INK,
+        if len(g["keys"]) == 1:
+            ax.text(g["_label_x"], g["_label_y"], g["_text"], ha="left", va="center", fontsize=FS_T, color=INK,
+                    zorder=4, linespacing=1.0)
+            continue
+        ax.add_patch(Ellipse(g["_node_c"], 2 * g["_r"] + 0.12, 2 * g["_r"] + 0.12, facecolor="white", lw=0.6,
+                             ec=INK, zorder=0.5))
+        ax.text(g["_label_x"], g["_label_y"], g["_text"], ha="center", va="bottom", fontsize=FS_T, color=INK,
                 zorder=4, linespacing=1.0, bbox=dict(fc="white", ec="none", pad=0.4))
 
     xs = np.array([pos[k][0] for k in keys])
@@ -541,7 +573,9 @@ def enrichment_map(terms: pd.DataFrame, groups: list[dict], title: str, path: Pa
     cy = {"nodes": [{"data": {"id": k, "label": disp(terms.loc[k, "term_name"]), "tier": int(tiers[i]),
                               "score": float(_get(k, "score", 0) or 0), "db": str(_get(k, "database")),
                               "theme": groups[group_of[k]]["label"], "padj": float(terms.loc[k, "padj"]),
-                              "genes": str(terms.loc[k, "hit_genes"]), "support": str(_get(k, "support"))},
+                              "genes": str(terms.loc[k, "hit_genes"]), "support": str(_get(k, "support")),
+                              "top": int(groups[group_of[k]]["_num"].get(k, 1 if len(groups[group_of[k]]["keys"]) == 1
+                                                                         else 0))},
                      "position": {"x": float(pos[k][0] * 110), "y": float(-pos[k][1] * 110)}}
                     for i, k in enumerate(keys)],
           "edges": [{"data": {"source": keys[i], "target": keys[j], "weight": round(float(K[i, j]), 3)}}
@@ -586,15 +620,14 @@ def consensus_bar(cons: pd.DataFrame, themes: pd.DataFrame, title: str, path: Pa
     d = pd.DataFrame(rows)
     y = np.arange(len(d))[::-1]
     fig, ax, lax = _figure(FULL_W, 0.2 * len(d) + 0.75, legend_w=1.25)
-    alpha = d["tier"].map({1: 1.0, 2: 0.65, 3: 0.45}).values
-    for yi, (_, r), a in zip(y, d.iterrows(), alpha):
+    xmax = float(np.ceil((d["consensus_score"].max() + 8) / 10) * 10)
+    for yi, (_, r) in zip(y, d.iterrows()):
         col = CAT[r["g"] % len(CAT)]
-        ax.barh(yi, r["consensus_score"], height=0.74, color=col, alpha=a, edgecolor=col, linewidth=0.5)
-        ax.text(r["consensus_score"] + 0.8, yi, f"{int(r['n_hit_genes'])}", va="center", fontsize=8.5)
+        ax.barh(yi, r["consensus_score"], height=0.74, color=col, edgecolor=col, linewidth=0.5)
+        ax.text(r["consensus_score"] + 0.015 * xmax, yi, f"{int(r['n_hit_genes'])}", va="center", fontsize=8.5)
     ax.set_yticks(y)
     ax.set_yticklabels(_term_labels(d["term_name"], d["database"], lambda n: _short(n, 60)))
     ax.set_ylim(-0.6, len(d) - 0.4)
-    xmax = float(np.ceil((d["consensus_score"].max() + 9) / 10) * 10)
     ax.set_xlim(0, xmax)
     for gi in d["g"].unique():
         ys = y[d["g"].values == gi]
@@ -609,14 +642,12 @@ def consensus_bar(cons: pd.DataFrame, themes: pd.DataFrame, title: str, path: Pa
     ax.set_xlabel("Consensus score")
     ax.set_title(title)
     L = LegendColumn(fig, lax, x0=0.28)
-    L.markers("Tier (opacity)", [(TIER_NAMES[t], dict(s=45, marker="s", color="#7F7F7F", alpha=a, edgecolor="none"))
-                                 for t, a in ((1, 1.0), (2, 0.65), (3, 0.45))])
-    L.note("Bar label:\nnumber of hit genes\nT#: theme")
+    L.note("Number: hit genes\nBar colour, T#: theme")
     return _save(fig, path)
 
 
 def evidence_bubble(cons: pd.DataFrame, themes: pd.DataFrame, tools: list[str], tool_dbs: dict, title: str,
-                    path: Path, n_themes: int = 8, per_theme: int = 4) -> str | None:
+                    path: Path, n_themes: int = 8, per_theme: int = 4, alpha: float = 0.05) -> str | None:
     """
     Term x tool evidence matrix: rows grouped by theme; bubble size and colour = -log10 adj. P (one
     shared 0-8 scale); outlined bubble = significant; grey dot = tested, not significant;
@@ -634,6 +665,8 @@ def evidence_bubble(cons: pd.DataFrame, themes: pd.DataFrame, tools: list[str], 
     if not rows:
         return None
     cols = [t for t in cols if any(c.loc[k, "database"] in tool_dbs.get(t, []) for _, _, k in rows)]
+    if not cols:
+        return None
     n, m = len(rows), len(cols)
     fig, ax, lax = _figure(FULL_W, 0.27 * n + 1.2, legend_w=1.3)
     to_s = lambda v: 6 + 14 * v  # noqa: E731
@@ -647,7 +680,7 @@ def evidence_bubble(cons: pd.DataFrame, themes: pd.DataFrame, tools: list[str], 
             if pd.isna(p) and not covered:
                 any_na = True
                 ax.text(j, yy, "–", ha="center", va="center", fontsize=9, color=NA_GREY)
-            elif pd.isna(p) or p >= 0.05:
+            elif pd.isna(p) or p >= alpha:
                 ax.scatter(j, yy, s=6, c=NA_GREY, edgecolors="none", zorder=2)
             else:
                 v = float(_mlog(p))
@@ -674,7 +707,7 @@ def evidence_bubble(cons: pd.DataFrame, themes: pd.DataFrame, tools: list[str], 
     L = LegendColumn(fig, lax, x0=0.2)
     L.sizes(MLOG_LABEL + "\n(size and colour)", [2, 4, 8], to_s, color="#F7A48F")
     L.colorbar("", norm, REDS, height_in=0.7)
-    key = [("P$_{adj}$ < 0.05", dict(s=30, facecolor="#F7A48F", edgecolor=INK, linewidths=0.5)),
+    key = [(f"P$_{{adj}}$ < {alpha:g}", dict(s=30, facecolor="#F7A48F", edgecolor=INK, linewidths=0.5)),
            ("tested, n.s.", dict(s=6, color=NA_GREY))]
     if any_na:
         key.append(("not covered", dict(s=30, marker="_", color=NA_GREY)))
@@ -683,12 +716,12 @@ def evidence_bubble(cons: pd.DataFrame, themes: pd.DataFrame, tools: list[str], 
 
 
 def theme_tool_squares(records: pd.DataFrame, themes: pd.DataFrame, tools: list[str], title: str,
-                       path: Path, n_themes: int = 16) -> str | None:
+                       path: Path, n_themes: int = 16, alpha: float = 0.05) -> str | None:
     """Themes (rows) x tools (columns); square size = number of the theme's terms significant in that tool."""
     if themes is None or themes.empty:
         return None
     th = themes.head(n_themes)
-    sig = records[records["padj"] < 0.05]
+    sig = records[records["padj"] < alpha]
     tools = [t for t in tools if t in set(sig["tool"])]
     if not tools:
         return None
@@ -730,8 +763,9 @@ def theme_tool_squares(records: pd.DataFrame, themes: pd.DataFrame, tools: list[
     return _save(fig, path)
 
 
-def tool_overlap(records: pd.DataFrame, tools: list[str], title: str, path: Path) -> str | None:
-    sig = {t: set(records.loc[(records["tool"] == t) & (records["padj"] < 0.05), "term_key"]) for t in tools}
+def tool_overlap(records: pd.DataFrame, tools: list[str], title: str, path: Path,
+                 alpha: float = 0.05) -> str | None:
+    sig = {t: set(records.loc[(records["tool"] == t) & (records["padj"] < alpha), "term_key"]) for t in tools}
     tools = [t for t in tools if sig.get(t)]
     if len(tools) < 2:
         return None
@@ -768,53 +802,77 @@ def _gene_theme_fraction(genes: list[str], th: pd.DataFrame) -> np.ndarray:
     return F
 
 
+def _gene_theme_panel(key_genes: pd.DataFrame, themes: pd.DataFrame, n_genes: int, n_themes: int):
+    """Top key genes x the themes they belong to: (genes table, themes table, fraction matrix).
+
+    The columns are the best-ranked themes that contain at least one of the shown genes, and a gene
+    without a mark in these columns is left out, so the panel has no empty row and no empty column.
+    """
+    kg = key_genes.head(n_genes)
+    F = _gene_theme_fraction(kg["gene"].tolist(), themes)
+    cols = [j for j in range(F.shape[1]) if F[:, j].any()][:n_themes]
+    rows = [i for i in range(F.shape[0]) if F[i, cols].any()]
+    return kg.iloc[rows], themes.iloc[cols], F[np.ix_(rows, cols)]
+
+
+FS_GENE = 11.0                                     # figures 05 and 06: theme labels, legend; title 12 pt
+FS_GENE_NAME = 13.0                                # gene symbols on the y axis
+
+
 def _theme_ticklabels(th: pd.DataFrame) -> list[str]:
-    return [_wrap(f"T{r.theme_rank} {disp(r.theme_name)}", 26, 3) for r in th.itertuples()]
+    # one line each: wrapped labels set at 45 degrees run into their neighbours
+    return [_short(f"T{r.theme_rank} {disp(r.theme_name)}", 36) for r in th.itertuples()]
 
 
 def key_gene_bubble(key_genes: pd.DataFrame, themes: pd.DataFrame, title: str, path: Path,
                     n_genes: int = 25, n_themes: int = 8) -> str | None:
     """
     Key genes x themes: size = fraction of the theme's terms containing the gene; colour = the gene's
-    input score (diverging if signed) or gene score (navy). Mark: '^' gene of interest.
+    input score (diverging if signed) or, for a plain gene list, the number of tools whose significant
+    terms contain the gene (navy). Mark: '^' gene of interest.
     """
     if key_genes is None or key_genes.empty or themes is None or themes.empty:
         return None
-    kg = key_genes.head(n_genes)
-    th = themes.head(n_themes)
+    kg, th, F = _gene_theme_panel(key_genes, themes, n_genes, n_themes)
     genes = kg["gene"].tolist()
-    F = _gene_theme_fraction(genes, th)
+    if not genes or not len(th):
+        return None
+    cticks = None
     if kg["input_score"].notna().any():
         vals = kg["input_score"].fillna(0).values.astype(float)
         vmax = max(1e-9, float(np.abs(vals).max()))
         norm, cmap = (TwoSlopeNorm(0, -vmax, vmax), RDBU) if vals.min() < 0 else (Normalize(0, vmax), REDS)
         clab = "Input score"
     else:
-        vals = kg["gene_score"].values.astype(float)
-        norm, cmap, clab = Normalize(0, float(vals.max())), NAVY, "Gene score"
-    fig, ax, lax = _figure(min(FULL_W, 1.4 + 0.42 * len(th) + 1.3), 0.19 * len(genes) + 2.0, legend_w=1.3)
-    to_s = lambda f: 8 + 90 * f  # noqa: E731
+        vals = kg["n_tools"].values.astype(float)       # the row order already shows the gene score
+        # the scale starts one below the smallest count, so that genes found by 5 and by 7 tools differ
+        lo, hi = max(0.0, float(vals.min()) - 1), max(1.0, float(vals.max()))
+        norm, cmap, clab = Normalize(lo, hi), NAVY, "Tools reporting\nthe gene"
+        cticks = list(range(int(lo), int(hi) + 1))[:: max(1, int(hi - lo) // 5)]
+    fig, ax, lax = _figure(min(FULL_W, 1.6 + 0.56 * len(th) + 1.6), 0.27 * len(genes) + 2.6, legend_w=1.6)
+    to_s = lambda f: 10 + 120 * f  # noqa: E731
     for i in range(len(genes)):
         for j in range(len(th)):
             if F[i, j] > 0:
                 ax.scatter(j, len(genes) - 1 - i, s=to_s(F[i, j]), c=[vals[i]], cmap=cmap, norm=norm,
                            edgecolors=INK, linewidths=0.5, zorder=3)
     ax.set_yticks(range(len(genes)))
-    ax.set_yticklabels(genes[::-1], fontstyle="italic")
+    ax.set_yticklabels(genes[::-1], fontstyle="italic", fontsize=FS_GENE_NAME)
     ax.set_xticks(range(len(th)))
-    ax.set_xticklabels(_theme_ticklabels(th), rotation=90, ha="center", va="top", fontsize=8.5, linespacing=0.95)
+    ax.set_xticklabels(_theme_ticklabels(th), rotation=45, ha="right", va="top", rotation_mode="anchor",
+                       fontsize=FS_GENE, linespacing=0.95)
     ax.set_xlim(-0.6, len(th) - 0.4)
     ax.set_ylim(-0.6, len(genes) - 0.4)
     marked = False
     for i, r in enumerate(kg.itertuples()):
         if r.gene_of_interest:
-            ax.text(len(th) - 0.35, len(genes) - 1 - i, "^", va="center", fontsize=10, clip_on=False)
+            ax.text(len(th) - 0.35, len(genes) - 1 - i, "^", va="center", fontsize=FS_GENE + 1, clip_on=False)
             marked = True
     _box(ax)
-    ax.set_title(title)
-    L = LegendColumn(fig, lax, x0=0.22)
+    ax.set_title(title, fontsize=FS_GENE + 1)
+    L = LegendColumn(fig, lax, x0=0.18, fs=FS_GENE)
     L.sizes("Fraction of\ntheme terms", [0.25, 0.5, 1.0], to_s)
-    L.colorbar(clab, norm, cmap, height_in=0.7)
+    L.colorbar(clab, norm, cmap, height_in=0.7, ticks=cticks)
     if marked:
         L.note("^ gene of interest")
     return _save(fig, path)
@@ -826,24 +884,26 @@ def gene_theme_heatmap(key_genes: pd.DataFrame, themes: pd.DataFrame, title: str
     from scipy.cluster.hierarchy import leaves_list, linkage
     if key_genes is None or key_genes.empty or themes is None or themes.empty:
         return None
-    th = themes.head(n_themes)
-    genes = key_genes.head(n_genes)["gene"].tolist()
-    M = _gene_theme_fraction(genes, th)
+    kg, th, M = _gene_theme_panel(key_genes, themes, n_genes, n_themes)
+    genes = kg["gene"].tolist()
+    if not genes or not len(th):
+        return None
     ro = leaves_list(linkage(M, "average")) if len(genes) > 2 else np.arange(len(genes))
     M = M[ro]
-    fig, ax, lax = _figure(min(FULL_W, 1.3 + 0.36 * len(th) + 1.3), 0.17 * len(genes) + 2.0, legend_w=1.3)
+    fig, ax, lax = _figure(min(FULL_W, 1.6 + 0.56 * len(th) + 1.7), 0.26 * len(genes) + 2.6, legend_w=1.7)
     ax.imshow(M, aspect="auto", cmap=NAVY, vmin=0, vmax=1)
     ax.set_yticks(range(len(genes)))
-    ax.set_yticklabels([genes[i] for i in ro], fontstyle="italic")
+    ax.set_yticklabels([genes[i] for i in ro], fontstyle="italic", fontsize=FS_GENE_NAME)
     ax.set_xticks(range(len(th)))
-    ax.set_xticklabels(_theme_ticklabels(th), rotation=90, ha="center", va="top", fontsize=8.5, linespacing=0.95)
+    ax.set_xticklabels(_theme_ticklabels(th), rotation=45, ha="right", va="top", rotation_mode="anchor",
+                       fontsize=FS_GENE, linespacing=0.95)
     ax.set_xticks(np.arange(-0.5, len(th)), minor=True)
     ax.set_yticks(np.arange(-0.5, len(genes)), minor=True)
     ax.grid(which="minor", color="white", lw=0.8)
     ax.tick_params(which="minor", length=0)
     _box(ax)
-    ax.set_title(title)
-    L = LegendColumn(fig, lax, x0=0.2)
+    ax.set_title(title, fontsize=FS_GENE + 1)
+    L = LegendColumn(fig, lax, x0=0.12, fs=FS_GENE)
     L.colorbar("Fraction of theme\nterms with gene", Normalize(0, 1), NAVY, height_in=0.9)
     return _save(fig, path)
 
@@ -914,9 +974,8 @@ def term_landscape(landscape: pd.DataFrame, cons: pd.DataFrame, db: str, title: 
         return None
     fg = np.where(L_["sig"].values)[0]
     # a map cluster keeps its colour + marker in every run: both depend only on the cluster id
-    clusters = sorted(int(c) for c in L_["cluster"].unique())
     n_sig = L_.iloc[fg]["cluster"].value_counts()
-    fig, ax, lax = _figure(FULL_W, max(5.2, 0.18 * len(clusters) + 1.3), legend_w=2.45)
+    fig, ax, lax = _figure(FULL_W, max(5.2, 0.18 * len(n_sig) + 1.3), legend_w=2.45)
     ax.set_box_aspect(1)                    # square map
     ax.set_anchor("N")
     bg = ~L_["sig"].values
@@ -991,17 +1050,18 @@ def term_landscape(landscape: pd.DataFrame, cons: pd.DataFrame, db: str, title: 
             placed.append(_text_bbox(a))
             leaders.extend(_leader(np.array(ax.transData.transform((x0, y0))), placed[-1]))
     L = LegendColumn(fig, lax, x0=0.04)
-    L.title("Map cluster: keywords\n(number of significant terms)")
-    kw = L_.drop_duplicates("cluster").set_index("cluster")["cluster_name"].to_dict() \
-        if "cluster_name" in L_.columns else {}
-    for c in clusters:                      # every cluster, same order in every run; empty ones greyed
+    L.title("Map cluster: its top term\n(number of significant terms)")
+    # only the clusters that hold a significant term, largest first; each is named by its best-scoring
+    # significant term (the automatic keywords of a cluster describe every term in it, not the result)
+    top_term = {}
+    for i in fg[np.argsort(-scores, kind="stable")]:
+        top_term.setdefault(int(L_["cluster"].iat[i]), str(L_["name"].iat[i]))
+    for c in sorted(top_term, key=lambda c: (-int(n_sig.get(c, 0)), c)):
         n = int(n_sig.get(c, 0))
         col, m = cluster_style(c)
         yc = L.y - L._dy(0.09)
-        lax.scatter([L.x0 + 0.04], [yc], s=26, marker=m, color=col if n else "white",
-                    edgecolor=INK if n else NA_GREY, linewidths=0.5, clip_on=False)
-        words = " · ".join(str(kw.get(c, "")).split(" · ")[:2])
-        lax.text(L.x0 + 0.1, yc, f"C{c + 1} {words} ({n})", va="center", fontsize=8.5, color=INK if n else NA_GREY)
+        lax.scatter([L.x0 + 0.04], [yc], s=26, marker=m, color=col, edgecolor=INK, linewidths=0.5, clip_on=False)
+        lax.text(L.x0 + 0.1, yc, f"{_short(disp(top_term[c]), 28)} ({n})", va="center", fontsize=8.5, color=INK)
         L.y -= L._dy(0.18)
     L.y -= L._dy(0.1)
     L.note(f"{len(L_):,} {DB_LABEL.get(db, db)} terms\n(grey dots: not significant)")

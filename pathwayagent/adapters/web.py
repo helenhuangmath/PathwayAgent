@@ -262,6 +262,7 @@ class GProfiler(Adapter):
             payload["domain_scope"] = "custom"
             payload["background"] = sorted(ctx.universe_symbols)
         split = len(genes) > EVIDENCE_LIMIT
+        sig_alpha = float(ctx.request.alpha)
 
         def post(p):
             return http("gprofiler", "POST", GPROFILER, json=p, timeout=TIMEOUT * 2).json()
@@ -272,14 +273,17 @@ class GProfiler(Adapter):
             # Large query: every tested term without the per-gene evidence (small answer), then the
             # evidence for the significant terms only, which is all that hit genes are needed for.
             data = post({**payload, "no_evidences": True})
-            sig = post({**payload, "all_results": False, "user_threshold": 0.05})
+            sig = post({**payload, "all_results": False, "user_threshold": sig_alpha})
             ev = {(r["source"], r["native"]): r.get("intersections", []) for r in sig.get("result", [])}
             for r in data.get("result", []):
                 r["intersections"] = ev.get((r["source"], r["native"]), [])
             data["meta"]["genes_metadata"] = sig.get("meta", {}).get("genes_metadata") or \
                 data["meta"].get("genes_metadata", {})
             return data
-        data, _ = cache.cached("gprofiler_split" if split else "gprofiler", payload, fetch)
+        # the evidence threshold follows the run's alpha; it is part of the cache key only when it is not
+        # the default, so answers cached by earlier versions stay valid
+        cache_key = payload if not split or sig_alpha == 0.05 else {**payload, "_evidence_alpha": sig_alpha}
+        data, _ = cache.cached("gprofiler_split" if split else "gprofiler", cache_key, fetch)
         md = data["meta"]["genes_metadata"]["query"]["query_1"]
         ensgs = md.get("ensgs", [])
         ensg2in = {}
@@ -305,7 +309,7 @@ class GProfiler(Adapter):
                 effect_type="fold_enrichment", direction=0, hit_genes=hits))
         # raw P is not returned: pval stays empty and finalize_records ranks these rows on padj
         if split:
-            notes.append("hit genes listed for terms with adjusted P < 0.05 only (large query)")
+            notes.append(f"hit genes listed for terms with adjusted P < {sig_alpha:g} only (large query)")
         return pd.DataFrame(recs), {"version": data["meta"].get("version", ""), "note": "; ".join(notes)}
 
 

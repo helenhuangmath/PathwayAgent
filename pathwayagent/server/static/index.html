@@ -70,18 +70,36 @@ details>summary{cursor:pointer;color:var(--teal);margin:12px 0 4px}
 /* results */
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{border-radius:4px;padding:3px 9px;font-size:12px;background:var(--grey);color:#fff}
-.chip.ok{background:var(--teal)}.chip.error,.chip.timeout{background:var(--red)}.chip.skipped,.chip.empty{background:var(--grey-2)}
+.chip.ok{background:var(--teal-dark)}.chip.error,.chip.timeout{background:#c0392b}.chip.skipped,.chip.empty{background:#7f8c8d}
+.chiprow{display:flex;gap:10px;align-items:baseline;margin:6px 0}.chiprow b{min-width:110px;font-weight:700;font-size:13px}
+.chiprow .chips{margin:0}
+progress{width:100%;height:14px;accent-color:var(--teal-dark)}
+.stage{font-size:14px;margin:0 0 6px}
+.preview{font-size:13px;margin:8px 0 0;padding:8px 12px;border-radius:4px;background:#f4f8fb;border:1px solid #d6e4ee;color:var(--ink)}
+.preview.bad{background:#fdecea;border-color:#f5c6c0;color:#8e2a1e}
+.form-error{display:none;margin:12px 0 0;padding:10px 15px;border-radius:4px;background:#b02a1e;color:#fff;font-size:14px}
+.findings{border:1px solid var(--line-2);border-left:4px solid var(--navy);border-radius:4px;padding:10px 16px;margin:12px 0}
+.findings h4{margin:0 0 6px}.findings ul{margin:0;padding-left:20px}.findings li{margin:5px 0}.findings .f-caution{color:#8a4b08}
+.tbar{display:flex;gap:8px;align-items:center;margin:10px 0 6px;font-size:13px}
+.tbar input{height:auto;width:auto;min-width:260px;padding:6px 10px;font-size:13px}
+.note-info{background:#f4f8fb;border:1px solid #d6e4ee;border-radius:4px;padding:6px 12px;margin:8px 0;font-size:13px}
+.note-info ul{margin:6px 0 2px;padding-left:20px}
+figure{margin:0}figcaption{font-size:12.5px;color:#5d6d6e;margin:4px 2px 0}
+.dl{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 table{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:0}
 th,td{padding:8px;line-height:1.42857;border-top:1px solid var(--line);text-align:left;vertical-align:top}
-thead th{border-top:0;border-bottom:2px solid var(--line);color:var(--navy)}
+thead th{border-top:0;border-bottom:2px solid var(--line);color:var(--navy);cursor:pointer;white-space:nowrap;user-select:none;
+position:sticky;top:0;background:#fff}
+thead th::after{content:" ↕";color:var(--grey-2);font-size:11px}
+thead th.asc::after{content:" ▲";color:var(--navy)}thead th.desc::after{content:" ▼";color:var(--navy)}
 tbody tr:nth-child(odd){background:#f9f9f9}tbody tr:hover{background:var(--line)}
 td.num{text-align:right;font-variant-numeric:tabular-nums}
 .scroll{max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:4px}
 .badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:700;color:#fff;white-space:nowrap}
-.b1{background:var(--navy)}.b2{background:var(--teal)}.b3{background:var(--grey)}
+.b1{background:var(--navy)}.b2{background:#128f76}.b3{background:#6c7a7b}
 .genes{color:#7b8a8b;font-size:12px}
 .alert{padding:12px 15px;border:1px solid transparent;border-radius:4px;margin:8px 0;font-size:14px;color:#fff}
-.alert-warning{background:var(--orange)}.alert-danger{background:var(--red)}.alert-info{background:var(--blue)}
+.alert-warning{background:#b9540b}.alert-danger{background:#b02a1e}.alert-info{background:var(--blue)}
 img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:15px;margin-top:12px}
 .empty{color:var(--grey-2);padding:30px 0;text-align:center}
@@ -136,7 +154,8 @@ img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:4px;ba
 Pdcd1
 Havcr2
 …  — or paste a table with a header row"></textarea>
-        <input type="file" id="file" accept=".txt,.csv,.tsv,.rnk,.xlsx">
+        <input type="file" id="file" accept=".txt,.csv,.tsv,.rnk,.xlsx,.xls">
+        <div class="preview" id="preview" style="display:none" aria-live="polite"></div>
         <label for="example">Or load test data</label>
         <select id="example"><option value="">choose an example…</option></select>
         <div class="muted" id="example-note"></div>
@@ -144,6 +163,7 @@ Havcr2
           <button class="btn btn-primary btn-lg" id="run">Run analysis</button>
           <span class="muted">Local results arrive in seconds; web and R tools stream in as they finish.</span>
         </div>
+        <div class="form-error" id="form-error" role="alert"></div>
       </div>
       <div>
         <div class="row">
@@ -213,53 +233,92 @@ Havcr2
 </div>
 
 <script>
-let OPT=null,EXAMPLES=[],EXNAME=null;
+let OPT=null,EXAMPLES=[],EXNAME=null,XLS=null;
 const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isExcel=f=>!!f&&/\.xlsx?$/i.test(f.name);
+const toolName=t=>(OPT&&OPT.tools[t]&&OPT.tools[t].label)||t;
 function pane(name){document.querySelectorAll('.pane').forEach(p=>p.style.display=p.id===name?'block':'none');
   document.querySelectorAll('#pills button').forEach(b=>b.classList.toggle('active',b.dataset.pane===name));}
 document.querySelectorAll('#pills button').forEach(b=>b.onclick=()=>pane(b.dataset.pane));
 document.querySelectorAll('.navbar-nav a[href^="#"]').forEach(a=>a.onclick=e=>{const t=a.getAttribute('href').slice(1);
   if(['analysis','help','about'].includes(t)){e.preventDefault();pane(t);window.scrollTo({top:0,behavior:'smooth'});}});
+function fail(msg){const b=$('form-error');b.textContent=msg||'';b.style.display=msg?'block':'none';
+  if(msg)b.scrollIntoView({behavior:'smooth',block:'nearest'});}
+async function errorText(res){const t=await res.text();try{const j=JSON.parse(t);
+  return typeof j.detail==='string'?j.detail:JSON.stringify(j.detail)}catch(e){return t}}
 async function init(){
   OPT=await (await fetch('/api/v1/options')).json();
   try{const h=await (await fetch('/api/v1/health')).json();if(h.version)$('ver').textContent=h.version;}catch(e){}
-  for(const [k,v] of Object.entries(OPT.organisms))$('organism').innerHTML+=`<option value="${k}">${esc(v)}</option>`;
-  $('preset').innerHTML=Object.keys(OPT.presets).map(p=>`<option value="${p}">${p}</option>`).join('')+'<option value="custom">custom</option>';
+  for(const [k,v] of Object.entries(OPT.organisms))$('organism').innerHTML+=`<option value="${esc(k)}">${esc(v)}</option>`;
+  $('preset').innerHTML=Object.keys(OPT.presets).map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')+'<option value="custom">custom</option>';
   $('preset').value='standard';
   const fam={};for(const [n,t] of Object.entries(OPT.tools))(fam[t.family]??=[]).push([n,t]);
   let h='';for(const [f,list] of Object.entries(fam)){h+=`<div class="muted" style="margin-top:4px">${esc(OPT.families[f]||f)}</div>`;
-    for(const [n,t] of list)h+=`<label class="chk" title="${esc(t.method)}"><input type="checkbox" name="tool" value="${n}"> ${n}
-      <span class="badge ${t.web?'b2':'b3'}" style="font-weight:400">${t.web?'web':'local'}</span></label>`;}
+    for(const [n,t] of list)h+=`<label class="chk" title="${esc(t.method)}${t.needs_ranked?' — needs a ranked list (gene + score)':''}"><input type="checkbox" name="tool" value="${esc(n)}"> ${esc(t.label||n)}
+      <span class="badge ${t.web?'b2':'b3'}" style="font-weight:400">${t.web?'web':'local'}</span>${t.needs_ranked?'<span class="muted">ranked lists</span>':''}</label>`;}
   $('tools').innerHTML=h;
-  $('dbs').innerHTML=Object.entries(OPT.databases).map(([k,v])=>`<label class="chk"><input type="checkbox" name="db" value="${k}"
+  $('dbs').innerHTML=Object.entries(OPT.databases).map(([k,v])=>`<label class="chk"><input type="checkbox" name="db" value="${esc(k)}"
     ${OPT.default_databases.includes(k)?'checked':''}> ${esc(v)}</label>`).join('');
   $('min').value=OPT.defaults.min_size;$('max').value=OPT.defaults.max_size;$('alpha').value=OPT.defaults.alpha;
   $('deadline').value=OPT.defaults.deadline_s;
   applyPreset();$('preset').onchange=applyPreset;
   document.querySelectorAll('input[name=tool]').forEach(c=>c.onchange=()=>$('preset').value='custom');
-  $('file').onchange=async e=>{const f=e.target.files[0];if(f&&!f.name.endsWith('.xlsx'))$('genes').value=await f.text();};
+  // a text file is shown in the box (and can be edited); an Excel workbook is sent as a file
+  $('file').onchange=async e=>{const f=e.target.files[0];fail('');XLS=null;EXNAME=null;$('example').value='';$('example-note').textContent='';
+    if(!f){preview();return;}
+    if(isExcel(f)){XLS=f;$('genes').value='';}else $('genes').value=await f.text();
+    preview();};
   $('run').onclick=run;
   try{EXAMPLES=await (await fetch('/examples/examples.json')).json();
     $('example').innerHTML+=EXAMPLES.map((e,i)=>`<option value="${i}">${esc(e.label)}</option>`).join('');
     $('example').onchange=loadExample;}catch(e){for(const id of ['example','example-note'])$(id).style.display='none';document.querySelector('label[for=example]').style.display='none';}
   $('nav-example').onclick=e=>{e.preventDefault();pane('analysis');if(EXAMPLES.length){$('example').value='0';loadExample();}window.scrollTo({top:0,behavior:'smooth'});};
-  $('genes').oninput=()=>{EXNAME=null;$('example').value='';$('example-note').textContent='';};
+  // typing replaces whatever file or example was chosen before
+  $('genes').oninput=()=>{EXNAME=null;XLS=null;$('file').value='';$('example').value='';$('example-note').textContent='';fail('');
+    clearTimeout(preview.timer);preview.timer=setTimeout(preview,400);};
 }
 async function loadExample(){
   const e=EXAMPLES[$('example').value];
   if(!e){EXNAME=null;$('example-note').textContent='';return;}
   const r=await fetch('/examples/'+e.file);
-  if(!r.ok){alert('Could not load '+e.file);return;}
-  $('file').value='';
+  if(!r.ok){fail('Could not load '+e.file);return;}
+  $('file').value='';XLS=null;
   $('genes').value=await r.text();
   EXNAME=e.file.replace(/\.[^.]+$/,'');
   $('example-note').textContent=e.note||'';
+  fail('');preview();
+}
+function inputName(){const f=$('file').files[0];return f?f.name.replace(/\.[^.]+$/,''):(EXNAME||'query');}
+// say how the input will be read before anything is run
+async function preview(){
+  const box=$('preview'),text=$('genes').value;
+  if(!XLS&&!text.trim()){box.style.display='none';return;}
+  const ticket=preview.ticket=(preview.ticket||0)+1;
+  let res;
+  try{
+    if(XLS){const fd=new FormData();fd.append('file',XLS);res=await fetch('/api/v1/preview/upload',{method:'POST',body:fd});}
+    else res=await fetch('/api/v1/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,name:inputName()})});
+  }catch(e){return;}
+  if(ticket!==preview.ticket)return;
+  box.style.display='block';
+  if(!res.ok){box.className='preview bad';box.textContent='This input cannot be read: '+await errorText(res);return;}
+  const L=(await res.json()).lists;
+  if(!L.length){box.className='preview bad';box.textContent='No genes found in this input.';return;}
+  box.className='preview';
+  const one=l=>`<b>${esc(l.name)}</b>: ${l.n_genes.toLocaleString()} genes`+(l.ranked?`, ranked by ${esc(l.ranked_by)}`:'')+
+    (l.first_genes.length?` <span class="muted">(${esc(l.first_genes.join(', '))}${l.n_genes>l.first_genes.length?', …':''})</span>`:'');
+  const src=XLS?`Excel file ${esc(XLS.name)} — `:'';
+  box.innerHTML=src+(L.length===1?`Read as one ${L[0].ranked?'ranked list':'gene list'} — ${one(L[0])}`:
+    `Read as ${L.length} gene lists:<br>`+L.slice(0,12).map(one).join('<br>')+(L.length>12?`<br>… and ${L.length-12} more`:''))+
+    L.flatMap(l=>l.notes.map(n=>`<br><span class="muted">${esc(l.name)}: ${esc(n)}</span>`)).join('');
 }
 function applyPreset(){const p=OPT.presets[$('preset').value];if(!p)return;
   document.querySelectorAll('input[name=tool]').forEach(c=>c.checked=p.includes(c.value));}
+const STAGES={prepared:'Genes mapped; running the tools',tools_started:'Running the tools',warnings:'Running the tools',
+  figures:'Writing tables and figures'};
 async function run(){
-  const f=$('file').files[0];
+  fail('');
   const params={organism:$('organism').value,
     tools:[...document.querySelectorAll('input[name=tool]:checked')].map(c=>c.value),
     databases:[...document.querySelectorAll('input[name=db]:checked')].map(c=>c.value),
@@ -268,53 +327,112 @@ async function run(){
     genes_of_interest:$('goi').value.split(/[\s,;]+/).filter(Boolean),
     pathways_of_interest:$('poi').value.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean),
     background_note:$('note').value.trim()||null};
+  if(!XLS&&!$('genes').value.trim())return fail('Paste genes, choose a file, or load an example.');
+  if(!params.tools.length)return fail('No tool is selected: tick at least one tool, or choose a preset.');
+  if(!params.databases.length)return fail('No database is selected: tick at least one database.');
+  if(!(params.alpha>0&&params.alpha<1))return fail('The FDR threshold must be between 0 and 1.');
+  $('run').disabled=true;          // before the request: a second click must not start a second job
   let res;
-  if(f&&f.name.endsWith('.xlsx')){const fd=new FormData();fd.append('file',f);fd.append('params',JSON.stringify(params));
-    res=await fetch('/api/v1/jobs/upload',{method:'POST',body:fd});}
-  else{if(!$('genes').value.trim()){alert('Paste genes, choose a file, or load an example');return;}
-    res=await fetch('/api/v1/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...params,text:$('genes').value,name:f?f.name.replace(/\.[^.]+$/,''):(EXNAME||'query')})});}
-  if(!res.ok){alert('Error: '+(await res.text()));return;}
+  try{
+    if(XLS){const fd=new FormData();fd.append('file',XLS);fd.append('params',JSON.stringify(params));
+      res=await fetch('/api/v1/jobs/upload',{method:'POST',body:fd});}
+    else res=await fetch('/api/v1/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...params,text:$('genes').value,name:inputName()})});
+  }catch(e){$('run').disabled=false;return fail('The PathwayAgent server did not answer. Is it still running?');}
+  if(!res.ok){$('run').disabled=false;return fail(await errorText(res));}
   const {job_id}=await res.json();
-  $('run').disabled=true;
   $('main').innerHTML=`<div class="panel"><div class="panel-heading">Running…</div><div class="panel-body">
-    <div class="muted" id="stage">starting</div><div class="chips" id="chips"></div></div></div>`;
+    <p class="stage" id="stage">Mapping genes…</p><progress id="bar" max="1" value="0"></progress>
+    <div id="chips"></div></div></div>`;
   $('main').scrollIntoView({behavior:'smooth',block:'start'});
+  let total=0,done=0,lists=1;const rows={};
   const es=new EventSource(`/api/v1/jobs/${job_id}/events`);
   es.onmessage=async m=>{const e=JSON.parse(m.data);
-    if(e.type==='stage')$('stage').textContent=`${e.stage}${e.organism?' · '+e.organism+' · universe '+e.universe+' genes':''}${e.query?' · '+e.query:''} (${e.t}s)`;
-    if(e.type==='tool_done')$('chips').insertAdjacentHTML('beforeend',`<span class="chip ${e.status}" title="${esc(e.message)}">
-      ${esc(e.query)} · ${esc(e.tool)} · ${e.status} · ${e.runtime_s}s · ${e.n_significant} sig</span>`);
+    if(e.type==='stage'){
+      if(e.stage==='prepared')lists=(e.queries||[]).length||1;
+      if(e.stage==='tools_started'){total=e.n_tasks;$('bar').max=total||1;}
+      let s=STAGES[e.stage]||e.stage;
+      if(e.stage==='prepared')s+=` · ${esc(e.organism)} · background ${(+e.universe).toLocaleString()} genes`;
+      if(e.stage==='figures'){s+=lists>1?` for ${e.query} (list ${e.index||'?'} of ${e.n||lists})`:'';$('bar').removeAttribute('value');}
+      if(e.stage==='tools_started'||e.stage==='warnings')s+=total?` · ${done} of ${total} finished`:'';
+      $('stage').textContent=s+'…';}
+    if(e.type==='tool_done'){done++;$('bar').value=done;$('stage').textContent=`Running the tools · ${done} of ${total||'?'} finished…`;
+      if(!rows[e.query]){$('chips').insertAdjacentHTML('beforeend',`<div class="chiprow"><b>${esc(e.query)}</b><div class="chips"></div></div>`);
+        rows[e.query]=$('chips').lastElementChild.querySelector('.chips');}
+      rows[e.query].insertAdjacentHTML('beforeend',`<span class="chip ${esc(e.status)}" title="${esc(e.message||e.method||'')}">
+        ${esc(toolName(e.tool))} · ${e.status==='ok'?e.n_significant+' significant':esc(e.status)} · ${e.runtime_s}s</span>`);}
     if(e.type==='finished'){es.close();$('run').disabled=false;
       const job=await (await fetch(`/api/v1/jobs/${job_id}`)).json();
-      if(job.status==='done')render(job.result);else $('main').insertAdjacentHTML('beforeend',`<div class="alert alert-danger">${esc(job.error)}</div>`);}};
+      if(job.status==='done')render(job.result);else{$('stage').textContent='The run stopped with an error.';$('bar').value=0;
+        $('main').insertAdjacentHTML('beforeend',`<div class="alert alert-danger">${esc(job.error)}</div>`);}}};
 }
+const HEAD={rank:'Rank',tier_label:'Tier',term_name:'Pathway',database:'Database',consensus_score:'Score',tool_support:'Tools',
+  best_padj:'Best adj. P',hit_genes:'Hit genes',theme_rank:'Theme',theme_name:'Name',theme_score:'Score',n_terms:'Pathways',
+  databases:'Databases',core_genes:'Core genes',gene:'Gene',gene_score:'Gene score',n_themes:'Themes',n_tools:'Tools',why:'Why'};
+const TIP={consensus_score:'0–100: significance across tools, share of tools that agree, effect size and consistent direction',
+  tool_support:'tools in which the pathway is significant / tools that cover its database',
+  tier_label:'ROBUST: at least two tools from two method families. SUPPORTED: at least two tools. SINGLE-TOOL: one tool.',
+  gene_score:'how strongly the gene recurs across the top themes and tools'};
 function table(rows,cols,badge){if(!rows||!rows.length)return '<p class="muted">No rows.</p>';
-  return '<div class="scroll"><table><thead><tr>'+cols.map(c=>`<th>${c}</th>`).join('')+'</tr></thead><tbody>'+
+  const frac=v=>{const p=String(v).split('/');return p.length===2&&+p[1]?(+p[0]/+p[1]):''};
+  return '<div class="tbl">'+(rows.length>8?'<div class="tbar"><input type="search" placeholder="Filter rows: pathway, gene, database…" aria-label="Filter rows"><span class="muted count"></span></div>':'')+
+  '<div class="scroll"><table><thead><tr>'+cols.map(c=>`<th${TIP[c]?` title="${esc(TIP[c])}"`:''}>${esc(HEAD[c]||c)}</th>`).join('')+'</tr></thead><tbody>'+
   rows.map(r=>'<tr>'+cols.map(c=>{const v=r[c];
-    if(c===badge){const t={ROBUST:1,SUPPORTED:2,'SINGLE-TOOL':3}[v]||0;return `<td><span class="badge b${t}">${esc(v)}</span></td>`}
-    if(c==='hit_genes'||c==='core_genes')return `<td class="genes">${esc(String(v||'').split(';').slice(0,12).join(', '))}</td>`;
+    if(c===badge){const t={ROBUST:1,SUPPORTED:2,'SINGLE-TOOL':3}[v]||0;return `<td data-v="${t}"><span class="badge b${t}">${esc(v)}</span></td>`}
+    if(c==='hit_genes'||c==='core_genes'){const g=String(v||'').split(';').filter(Boolean);
+      return `<td class="genes">${esc(g.slice(0,12).join(', '))}${g.length>12?` … +${g.length-12}<span hidden>${esc(g.slice(12).join(' '))}</span>`:''}</td>`;}
+    if(c==='theme_rank')return `<td class="num" data-v="${esc(v)}">T${esc(v)}</td>`;
+    if(c==='tool_support')return `<td class="num" data-v="${frac(v)}">${esc(v)}</td>`;
     if(c==='term_name'&&r.url)return `<td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(v)}</a></td>`;
-    if(typeof v==='number')return `<td class="num">${c.includes('padj')?v.toPrecision(2):(Number.isInteger(v)?v:v.toFixed(1))}</td>`;
-    return `<td>${esc(v)}</td>`}).join('')+'</tr>').join('')+'</tbody></table></div>';}
+    if(typeof v==='number')return `<td class="num" data-v="${v}">${c.includes('padj')?v.toPrecision(2):(Number.isInteger(v)?v:v.toFixed(1))}</td>`;
+    return `<td>${esc(v)}</td>`}).join('')+'</tr>').join('')+'</tbody></table></div></div>';}
+// sort on a header click: numbers as numbers, text as text, empty cells last
+document.addEventListener('click',e=>{const th=e.target.closest('#main thead th');if(!th)return;const tb=th.closest('table');
+  const i=th.cellIndex,asc=!th.classList.contains('asc');
+  tb.querySelectorAll('thead th').forEach(h=>h.classList.remove('asc','desc'));th.classList.add(asc?'asc':'desc');
+  const key=r=>{const c=r.cells[i];const v=(c.dataset.v??c.textContent).trim();if(v==='')return null;const n=Number(v);return isNaN(n)?v.toLowerCase():n};
+  const rows=[...tb.tBodies[0].rows].map(r=>[key(r),r]);
+  rows.sort((a,b)=>{const x=a[0],y=b[0];if(x===null||y===null)return (x===null)-(y===null);
+    const nx=typeof x==='number',ny=typeof y==='number';
+    if(nx&&ny)return (x-y)*(asc?1:-1);if(nx!==ny)return nx?-1:1;return x.localeCompare(y)*(asc?1:-1)});
+  rows.forEach(r=>tb.tBodies[0].appendChild(r[1]));});
+document.addEventListener('input',e=>{const bar=e.target.closest('#main .tbar');if(!bar)return;
+  const q=e.target.value.trim().toLowerCase(),rows=[...bar.parentNode.querySelectorAll('tbody tr')];let n=0;
+  rows.forEach(r=>{const ok=!q||r.textContent.toLowerCase().includes(q);r.style.display=ok?'':'none';n+=ok});
+  bar.querySelector('.count').textContent=q?`${n} of ${rows.length} rows`:'';});
+function notes(list){list=list||[];
+  const by=l=>list.filter(n=>n.level===l);
+  let h=by('error').map(n=>`<div class="alert alert-danger"><b>Error:</b> ${esc(n.text)}</div>`).join('')+
+    by('warning').map(n=>`<div class="alert alert-warning"><b>Warning:</b> ${esc(n.text)}</div>`).join('');
+  const info=by('info');
+  if(info.length)h+=`<details class="note-info"><summary>${info.length} note${info.length>1?'s':''} on how this run was set up (no action needed)</summary>
+    <ul>${info.map(n=>`<li>${esc(n.text)}</li>`).join('')}</ul></details>`;
+  return h;}
+function findings(list){if(!list||!list.length)return '';
+  return '<div class="findings"><h4>Key findings</h4><ul>'+list.map(f=>f.kind==='theme'?
+    `<li><span class="badge b${{ROBUST:1,SUPPORTED:2,'SINGLE-TOOL':3}[f.tier]||0}">${esc(f.tier)}</span> <b>T${esc(f.rank)} ${esc(f.name)}</b> — ${esc(f.text)}</li>`:
+    `<li class="f-${esc(f.kind)}">${esc(f.text)}</li>`).join('')+'</ul></div>';}
+const fig=(src,cap)=>src?`<figure><a href="${esc(src)}" target="_blank"><img loading="lazy" src="${esc(src)}" alt="${esc(cap)}"></a><figcaption>${esc(cap)} · <a href="${esc(src.replace(/\.png$/,'.pdf'))}" target="_blank">PDF</a></figcaption></figure>`:'';
 function render(R){
   let h=`<div class="panel"><div class="panel-heading">Results</div><div class="panel-body">
-    <p class="muted" style="margin-top:0">organism ${esc(R.organism)} · universe ${R.universe_size} genes · total ${R.timings.total_s}s ·
-    <a href="${R.report}" target="_blank" class="btn btn-success btn-xs">Full HTML report</a>
-    <a href="${R.summary_txt}" target="_blank" class="btn btn-default btn-xs">summary.txt</a></p>`;
-  h+=R.warnings.map(w=>`<div class="alert alert-warning">${esc(w)}</div>`).join('');
+    <p style="margin-top:0"><a href="${esc(R.report)}" target="_blank" class="btn btn-success">Open the full interactive report</a>
+    <a href="${esc(R.summary_txt)}" target="_blank" class="btn btn-default">summary.txt</a>
+    <span class="muted">&nbsp; ${esc(R.organism)} · background ${(+R.universe_size).toLocaleString()} genes · adjusted P &lt; ${esc(R.alpha)} · ${esc(R.timings.total_s)} s</span></p>`;
+  h+=notes(R.notes);
   h+='<ul class="nav-pills" style="margin-top:8px">'+R.queries.map((q,i)=>`<li><button onclick="tab(${i})">${esc(q.name)}</button></li>`).join('')+'</ul>';
-  R.queries.forEach((q,i)=>{h+=`<section class="q" id="q${i}" style="display:none">
-    ${q.warnings.map(w=>`<div class="alert alert-warning">${esc(w)}</div>`).join('')}
-    <div class="chips">${q.tools.map(t=>`<span class="chip ${t.status}" title="${esc(t.message)}">${esc(t.tool)} · ${t.status} · ${t.n_significant} sig</span>`).join('')}</div>
+  R.queries.forEach((q,i)=>{const F=q.figures,D=q.downloads||{};h+=`<section class="q" id="q${i}" style="display:none">
+    <p class="muted">${q.n_input} input genes, ${q.n_genes} mapped${q.ranked?' · ranked list':''}</p>
+    ${findings(q.findings)}${notes(q.notes)}
+    <div class="chips">${q.tools.map(t=>`<span class="chip ${esc(t.status)}" title="${esc(t.message||t.method||'')}">${esc(toolName(t.tool))} · ${t.status==='ok'?t.n_significant+' significant':esc(t.status)}</span>`).join('')}</div>
+    <div class="dl">${Object.entries(D).map(([n,u])=>`<a class="btn btn-default btn-xs" href="${esc(u)}" download>Download ${esc(n)}</a>`).join('')}</div>
     <h2>Consensus pathways</h2>${table(q.consensus,['rank','tier_label','term_name','database','consensus_score','tool_support','best_padj','hit_genes'],'tier_label')}
-    <div class="grid2">${q.figures.consensus_bar?`<img src="${q.figures.consensus_bar}">`:''}${q.figures.evidence_bubble?`<img src="${q.figures.evidence_bubble}">`:''}</div>
+    <div class="grid2">${fig(F.consensus_bar,'Top pathways per theme: bar = consensus score, number = hit genes')}${fig(F.evidence_bubble,'The same pathways tool by tool: larger, darker bubble = smaller adjusted P')}</div>
     <h2>Themes</h2>${table(q.themes,['theme_rank','tier_label','theme_name','theme_score','n_terms','databases','core_genes'],'tier_label')}
-    ${q.figures.theme_network?`<p><img src="${q.figures.theme_network}"></p>`:''}
-    <h2>Key genes</h2><div class="grid2" style="margin-top:0">${q.figures.key_gene_bubble?`<img src="${q.figures.key_gene_bubble}">`:''}
-    ${q.figures.gene_theme?`<img src="${q.figures.gene_theme}">`:''}</div>
+    <div style="margin-top:12px">${fig(F.theme_network,'Each group is a theme, named above it. The full report has an interactive version.')}</div>
+    <h2>Key genes</h2><div class="grid2" style="margin-top:0">${fig(F.key_gene_bubble,'Key genes and the themes that contain them')}
+    ${fig(F.gene_theme,'The same memberships as a heat map')}</div>
     ${table(q.key_genes,['rank','gene','gene_score','n_themes','n_tools','why'])}
-    <p class="muted">All tables, per-tool figures and networks: <a href="${R.report}" target="_blank">report</a> ·
+    <p class="muted">Per-tool results, the interactive network and every figure: <a href="${esc(R.report)}" target="_blank">full report</a> ·
     files under <code>${esc(q.folder)}</code></p></section>`;});
   h+='</div></div>';
   $('main').innerHTML=h;tab(0);}

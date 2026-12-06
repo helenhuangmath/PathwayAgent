@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Optional
 
 import pandas as pd
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -32,8 +32,8 @@ from pydantic import BaseModel
 from .. import __version__
 from ..adapters import PLANNED, REGISTRY
 from ..config import DATABASES, DEFAULT_DATABASES, DEFAULTS, FAMILIES, ORGANISMS, PRESETS, RESULTS_DIR
-from ..core.inputs import InputError, parse_text
-from ..core.schema import AnalysisRequest, QueryInput
+from ..core.inputs import InputError, parse_bytes, parse_text
+from ..core.schema import AnalysisRequest, QueryInput, note_level, split_notes
 from ..pipeline import run_analysis
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -44,6 +44,7 @@ app.mount("/results", StaticFiles(directory=str(RESULTS_DIR)), name="results")
 app.mount("/examples", StaticFiles(directory=str(STATIC / "examples")), name="examples")
 EXEC = ThreadPoolExecutor(max_workers=2)
 JOBS: dict[str, dict] = {}
+MAX_FINISHED_JOBS = 50      # finished jobs kept in memory; their result files stay on disk
 
 
 class ListIn(BaseModel):
@@ -71,8 +72,9 @@ class JobIn(BaseModel):
     background_note: Optional[str] = None              # free text about the experiment, shown in the report
 
 
-def _build_request(job: JobIn) -> AnalysisRequest:
-    queries: list[QueryInput] = []
+def _build_request(job: JobIn, parsed: Optional[list[QueryInput]] = None) -> AnalysisRequest:
+    """`parsed`: lists already read from an uploaded file (added to those given in the body)."""
+    queries: list[QueryInput] = list(parsed or [])
     if job.lists:
         for l in job.lists:
             sc = dict(zip(l.genes, l.scores)) if l.scores else None
@@ -85,6 +87,13 @@ def _build_request(job: JobIn) -> AnalysisRequest:
             raise HTTPException(400, str(exc)) from exc
     if not queries:
         raise HTTPException(400, "No genes supplied.")
+    # tools omitted -> the preset; an empty selection is a mistake, not a request for the preset
+    if job.tools is not None and not job.tools:
+        raise HTTPException(400, "No tool selected: choose at least one tool, or a preset.")
+    if not job.databases:
+        raise HTTPException(400, "No database selected: choose at least one database.")
+    if not 0 < job.alpha < 1:
+        raise HTTPException(400, "The FDR threshold (alpha) must be between 0 and 1.")
     tools = job.tools or PRESETS.get(job.preset or "standard", PRESETS["standard"])
     universe = None
     if job.universe and job.universe.strip():
@@ -104,19 +113,38 @@ def _records(df: pd.DataFrame, cols: list[str], n: int) -> list[dict]:
     return json.loads(df[cols].head(n).to_json(orient="records"))
 
 
+def _notes(messages) -> list[dict]:
+    return [{"level": note_level(m), "text": str(m)} for m in messages]
+
+
 def _summarise(run) -> dict:
+    from ..report.findings import key_findings, tool_problems
+    from ..report.writer import query_folder
+
+    # messages about one list go with that list ("notes" of the query); "warnings" keeps every message
+    run_notes, list_notes = split_notes(run.warnings, [qr.query.name for qr in run.queries])
     out = {"run_id": run.run_id, "report": f"/results/{run.outdir.name}/report.html",
            "summary_txt": f"/results/{run.outdir.name}/summary.txt", "timings": run.timings,
-           "warnings": run.warnings, "organism": run.request.organism, "universe_size": run.universe_size,
+           "warnings": run.warnings, "notes": _notes(run_notes), "alpha": run.request.alpha,
+           "organism": run.request.organism, "universe_size": run.universe_size,
            "queries": []}
     root = RESULTS_DIR.resolve()
     for qr in run.queries:
-        folder = "".join(c if c.isalnum() or c in "-_." else "_" for c in qr.query.name)
+        folder = query_folder(qr.query)
         base = f"/results/{run.outdir.name}/{folder}"
+        problems = tool_problems(qr)
         figs = {k: "/results/" + Path(v).resolve().relative_to(root).as_posix()
                 for k, v in qr.figures.items() if isinstance(v, str)}
         out["queries"].append({
             "name": qr.query.name, "n_genes": len(qr.query.genes), "warnings": qr.warnings,
+            "n_input": len(qr.query.mapping) if qr.query.mapping is not None else len(qr.query.genes),
+            "ranked": qr.query.is_ranked,
+            "notes": ([{"level": "warning", "text": problems}] if problems else [])
+                     + _notes(list_notes[qr.query.name]) + _notes(qr.warnings),
+            "findings": key_findings(qr, run.request.alpha),
+            "downloads": {name: f"{base}/{name}" for name in ("results.xlsx", "consensus_terms.tsv", "themes.tsv",
+                                                               "key_genes.tsv")
+                          if (run.outdir / folder / name).exists()},
             "tools": [r.summary() for r in qr.tool_results],
             "consensus": _records(qr.consensus[qr.consensus["tier"] > 0] if len(qr.consensus) else qr.consensus,
                                   ["rank", "tier_label", "term_name", "database", "consensus_score", "tool_support",
@@ -148,7 +176,15 @@ def _run_job(job_id: str, req: AnalysisRequest):
         job["events"].append({"type": "error", "message": job["error"]})
 
 
+def _prune_jobs() -> None:
+    """Forget the oldest finished jobs beyond MAX_FINISHED_JOBS (a long-running server would keep them all)."""
+    finished = [j for j in JOBS.values() if j["status"] in ("done", "error")]
+    for j in sorted(finished, key=lambda j: j["started"])[:max(0, len(finished) - MAX_FINISHED_JOBS)]:
+        JOBS.pop(j["id"], None)
+
+
 def _submit(req: AnalysisRequest) -> str:
+    _prune_jobs()
     job_id = uuid.uuid4().hex[:10]
     JOBS[job_id] = {"id": job_id, "status": "queued", "events": [], "started": time.time(), "result": None,
                     "queries": [q.name for q in req.queries], "tools": req.tools}
@@ -179,11 +215,45 @@ def health_preflight():
     return Response(status_code=204, headers=_HEALTH_CORS)
 
 
+def _tool_label(name: str) -> str:
+    from ..viz.static import tool_label
+    return tool_label(name)
+
+
+class PreviewIn(BaseModel):
+    text: str = ""
+    name: str = "query"
+
+
+def _preview(queries: list[QueryInput]) -> dict:
+    return {"lists": [{"name": q.name, "n_genes": len(q.genes), "ranked": q.is_ranked,
+                       "ranked_by": q.score_source, "notes": list(q.notes), "first_genes": q.genes[:5]}
+                      for q in queries]}
+
+
+@app.post("/api/v1/preview")
+def preview(body: PreviewIn):
+    """How the pasted text will be read (lists, sizes, ranking column); nothing is run."""
+    try:
+        return _preview(parse_text(body.text, name=body.name or "query"))
+    except InputError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/v1/preview/upload")
+async def preview_upload(file: UploadFile = File(...)):
+    try:
+        return _preview(parse_bytes(await file.read(), file.filename or "upload"))
+    except InputError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @app.get("/api/v1/options")
 def options():
     return {"organisms": {k: v["label"] for k, v in ORGANISMS.items()}, "databases": DATABASES,
             "default_databases": DEFAULT_DATABASES, "families": FAMILIES, "presets": PRESETS,
-            "tools": {n: {"family": c.family, "method": c.method, "web": c.web, "databases": list(c.databases),
+            "tools": {n: {"label": _tool_label(n), "family": c.family, "method": c.method, "web": c.web,
+                          "databases": list(c.databases),
                           "needs_ranked": c.needs_ranked or c.needs_scores} for n, c in REGISTRY.items()},
             "planned": PLANNED, "defaults": DEFAULTS}
 
@@ -195,10 +265,19 @@ def create_job(job: JobIn):
 
 @app.post("/api/v1/jobs/upload")
 async def create_job_upload(file: UploadFile = File(...), params: str = Form("{}")):
-    p = JobIn(**json.loads(params or "{}"))
-    p.text = (await file.read()).decode("utf-8-sig", errors="replace")
-    p.name = Path(file.filename or "upload").stem
-    return {"job_id": _submit(_build_request(p))}
+    try:
+        p = JobIn(**json.loads(params or "{}"))
+    except ValueError as exc:                  # not JSON, or a field of the wrong type
+        raise HTTPException(400, f"params is not a valid job description: {exc}") from exc
+    # the file decides the format: an Excel workbook is read as a workbook, anything else as text
+    try:
+        parsed = parse_bytes(await file.read(), file.filename or "upload")
+    except InputError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not parsed and not p.lists:
+        raise HTTPException(400, f"No genes found in {file.filename or 'the uploaded file'}.")
+    p.text = None
+    return {"job_id": _submit(_build_request(p, parsed))}
 
 
 @app.get("/api/v1/jobs/{job_id}")
@@ -211,17 +290,22 @@ def get_job(job_id: str):
 
 
 @app.get("/api/v1/jobs/{job_id}/events")
-async def job_events(job_id: str):
+async def job_events(job_id: str, last_event_id: Optional[str] = Header(None)):
     if job_id not in JOBS:
         raise HTTPException(404, "unknown job")
+    # every event carries its index as id: a browser that reconnects sends Last-Event-ID and the stream
+    # continues after it instead of replaying the run
+    start = int(last_event_id) + 1 if last_event_id and last_event_id.isdigit() else 0
 
     async def stream():
-        i = 0
+        i = start
         while True:
-            job = JOBS[job_id]
+            job = JOBS.get(job_id)
+            if job is None:
+                return
             evs = job["events"]
             while i < len(evs):
-                yield f"data: {json.dumps(evs[i], default=str)}\n\n"
+                yield f"id: {i}\ndata: {json.dumps(evs[i], default=str)}\n\n"
                 i += 1
             if job["status"] in ("done", "error") and i >= len(job["events"]):
                 yield f"data: {json.dumps({'type': 'finished', 'status': job['status']})}\n\n"
