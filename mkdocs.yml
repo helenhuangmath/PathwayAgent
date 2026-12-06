@@ -8,7 +8,7 @@ edit_uri: ""
 copyright: Copyright &copy; 2026 Hua Huang. Released under the MIT License.
 
 docs_dir: docs
-# Pulls TUTORIAL.md and CHANGELOG.md from the repository root into the site at build time,
+# Pulls README.md, TUTORIAL.md, and CHANGELOG.md from the repository root at build time,
 # so each has a single source. See mkdocs_hooks.py.
 hooks:
   - mkdocs_hooks.py
@@ -56,8 +56,8 @@ nav:
       - Python API: PYTHON_API.md
       - Small worked example: WORKED_EXAMPLE.md
   - About:
+      - Project overview: about.md
       - Changelog: changelog.md
-      - Citation, license, contact: about.md
 
 # Maintainer notes: built and reachable by URL, but kept out of the sidebar.
 not_in_nav: |

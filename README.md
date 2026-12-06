@@ -160,6 +160,7 @@ curl localhost:8765/api/v1/jobs/<job_id>
 ```
 
 Input format is detected automatically:
+
 - one gene per line: gene list (ORA);
 - gene + score: ranked list;
 - DE table: one ranked list. The score is the first of these that the table allows: a statistic column
@@ -195,6 +196,7 @@ given, the run warns which of these tools ran, and `summary.txt`, `methods.txt` 
 g:Profiler returns adjusted P only, so its raw-P column is empty.
 
 Presets:
+
 - `quick`: local engine only, a few seconds;
 - `standard`: local + Enrichr, g:Profiler, Reactome, STRING, clusterProfiler, fgsea;
 - `everything`: all of the above, plus `metascape` when a result is available.
@@ -250,7 +252,7 @@ outputs should be attached to releases rather than committed to Git.
 ## Tests
 
 Test code and example inputs are grouped under `testing/`.
-See [testing/README.md](testing/README.md) for the folder guide; the active Python tests are in `testing/unit/`, `testing/validation/`, and `testing/live/`.
+See [testing/README.md](https://github.com/helenhuangmath/PathwayAgent/blob/main/testing/README.md) for the folder guide; the active Python tests are in `testing/unit/`, `testing/validation/`, and `testing/live/`.
 
 ```bash
 .venv/bin/python -m pytest -m "not live"      # offline: statistics, consensus, planted signal, null calibration, R agreement
@@ -265,7 +267,7 @@ See [testing/README.md](testing/README.md) for the folder guide; the active Pyth
 - CI runs linting, package build checks and the offline test suite.
 - The documentation site is built from `docs/` with MkDocs (`mkdocs.yml`) and deployed to GitHub Pages by
   `.github/workflows/docs.yml`. Preview it locally with `pip install -e ".[docs]"` and `mkdocs serve`.
-  `TUTORIAL.md` and `CHANGELOG.md` are pulled into the site at build time, so edit them in place.
+  The homepage uses `README.md`, and the tutorial and changelog use their root Markdown files.
 - `CHANGELOG.md` and `docs/RELEASING.md` describe published changes and release procedures.
 
 ## Citation
