@@ -23,7 +23,7 @@ def _planted_query(lib, set_name="HALLMARK:HALLMARK_INTERFERON_ALPHA_RESPONSE", 
     row = lib.set_pos[set_name]
     members = lib.set_genes(row)
     planted = list(rng.choice(members, int(frac * len(members)), replace=False))
-    uni = lib.genes[lib.default_universe(["HALLMARK", "GO_BP", "KEGG", "REACTOME"])]
+    uni = lib.genes[lib.annotated_genes(["HALLMARK", "GO_BP", "KEGG", "REACTOME"])]
     noise = list(rng.choice(np.setdiff1d(uni, members), n_noise, replace=False))
     genes = planted + noise
     scores = {g: 10.0 - i * 0.01 for i, g in enumerate(genes)}   # planted genes ranked on top
@@ -48,7 +48,7 @@ def test_null_calibration(lib):
     """Under the global null, BH controls the chance of >=1 false positive per database at ~alpha."""
     rng = np.random.default_rng(42)
     dbs = ["HALLMARK", "KEGG", "REACTOME", "GO_MF"]
-    uni = lib.default_universe(dbs)
+    uni = lib.annotated_genes(dbs)
     hits = {d: 0 for d in dbs}
     n_runs = 60
     for _ in range(n_runs):

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import threading
 import time
 import uuid
@@ -250,11 +251,54 @@ def warm_up():
     threading.Thread(target=_w, daemon=True).start()
 
 
+def _port_free(host: str, port: int) -> bool:
+    import socket
+
+    with socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM) as s:
+        # As the server does on POSIX: a port just released by a stopped PathwayAgent counts as free.
+        # Not on Windows, where this option would let the bind succeed on a port that is in use.
+        if os.name != "nt":
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, port))
+        except OSError:
+            return False
+    return True
+
+
+def _running_version(url: str) -> Optional[str]:
+    """Version of a PathwayAgent already answering at url, else None."""
+    import requests
+
+    try:
+        with requests.Session() as s:
+            s.trust_env = False          # never ask a configured proxy for this computer's own address
+            j = s.get(f"{url}/api/v1/health", timeout=2).json()
+    except (requests.RequestException, ValueError):
+        return None
+    return str(j.get("version", "?")) if isinstance(j, dict) and j.get("ok") else None
+
+
 def serve(port: int = 8765, open_browser: bool = True, host: str = "127.0.0.1"):
     import uvicorn
 
+    # A browser cannot open the wildcard address; the app itself is always reachable on loopback.
+    browse_host = {"0.0.0.0": "127.0.0.1", "::": "[::1]"}.get(host, f"[{host}]" if ":" in host else host)
+    if not _port_free(host, port):
+        url = f"http://{browse_host}:{port}"
+        version = _running_version(url)
+        if version:                      # a second start (a second double-click): reuse the running app
+            print(f"[PathwayAgent] version {version} is already running on {url}")
+            if open_browser:
+                webbrowser.open(url)
+            return
+        taken = port
+        port = next((p for p in range(taken + 1, taken + 51) if _port_free(host, p)), None)
+        if port is None:
+            raise SystemExit(f"[PathwayAgent] ports {taken}-{taken + 50} are in use; choose one with --port")
+        print(f"[PathwayAgent] port {taken} is used by another program; using {port} instead")
     warm_up()
-    url = f"http://{host}:{port}"
+    url = f"http://{browse_host}:{port}"
     print(f"[PathwayAgent] serving on {url}  (Ctrl+C to stop)")
     if open_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()

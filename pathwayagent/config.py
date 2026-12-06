@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -22,13 +23,27 @@ def _default_dir(env: str, name: str) -> Path:
 LIBRARY_DIR = _default_dir("PATHWAYAGENT_LIBRARY", "library")
 RESULTS_DIR = _default_dir("PATHWAYAGENT_RESULTS", "results")
 CACHE_PATH = Path(os.environ.get("PATHWAYAGENT_CACHE", LIBRARY_DIR / "cache.sqlite"))
-RSCRIPT = os.environ.get("PATHWAYAGENT_RSCRIPT", "/usr/local/bin/Rscript")
+# Rscript: the environment variable, then the one on PATH (Rscript.exe on Windows), then the macOS default.
+RSCRIPT = os.environ.get("PATHWAYAGENT_RSCRIPT") or shutil.which("Rscript") or "/usr/local/bin/Rscript"
 
 ORGANISMS = {
     "mmusculus": {"taxon": 10090, "label": "Mouse", "kegg": "mmu", "reactome": "Mus musculus",
-                  "orgdb": "org.Mm.eg.db", "reactomepa": "mouse", "msigdb_species": "Mm"},
+                  "orgdb": "org.Mm.eg.db", "reactomepa": "mouse", "msigdb_species": "Mm",
+                  "gene_source": "MGI"},
     "hsapiens": {"taxon": 9606, "label": "Human", "kegg": "hsa", "reactome": "Homo sapiens",
-                 "orgdb": "org.Hs.eg.db", "reactomepa": "human", "msigdb_species": "Hs"},
+                 "orgdb": "org.Hs.eg.db", "reactomepa": "human", "msigdb_species": "Hs",
+                 "gene_source": "HGNC"},
+}
+
+# Default background: the protein-coding genes of the organism's reference genome annotation, read from
+# the `feature_type` column of the gene table (MGI feature type for mouse, HGNC locus type for human).
+# As in the Ensembl/GENCODE protein-coding class, immunoglobulin and T cell receptor gene segments count.
+# Mouse also keeps MGI's "polymorphic pseudogenes": pseudogenes in the C57BL/6 reference that are
+# functional genes in other strains and members of many gene sets (Mx1, Mx2, Oas1b, Cxcl11, H2-Ea, ...).
+PROTEIN_CODING_TYPES = {
+    "mmusculus": ("protein coding gene", "gene segment", "polymorphic pseudogene"),
+    "hsapiens": ("gene with protein product", "immunoglobulin gene", "T cell receptor gene",
+                 "complex locus constituent"),
 }
 
 # Canonical database types. Every adapter tags its records with one of these so the

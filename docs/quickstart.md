@@ -64,7 +64,7 @@ hover, and a link to the PDF of every figure.
 
 !!! tip "Supply a background"
     For real experiments pass the genes that were measured or expressed with `--universe`. Without
-    it every annotated gene is used as background, which inflates tissue-specific terms. The
+    it all protein-coding genes of the organism are the background, which inflates tissue-specific terms. The
     [tutorial](tutorial.md) shows what this looks like in practice.
 
 ## Without R

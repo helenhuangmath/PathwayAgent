@@ -80,7 +80,7 @@ def write_query(qr, run, qdir: Path) -> dict:
                                     F / "02_theme_network")
         figs["theme_network"] = png
         if cy:
-            (qdir / "theme_network.cyjs").write_text(json.dumps({"elements": cy}))
+            (qdir / "theme_network.cyjs").write_text(json.dumps({"elements": cy}), encoding="utf-8")
             figs["_cy"] = cy
         figs["evidence_bubble"] = viz.evidence_bubble(cons, th, tools_ran, tool_dbs,
                                                       f"{q.name}: evidence per tool", F / "03_evidence_bubble")
@@ -258,9 +258,9 @@ def write_outputs(run, ctx, on_event=None):
     for qr in run.queries:
         _emit(on_event, type="stage", stage="figures", query=qr.query.name)
         write_query(qr, run, out / _safe(qr.query.name))
-    (out / "summary.txt").write_text(text_summary(run))
-    (out / "methods.txt").write_text(methods_text(run))
-    (out / "report.html").write_text(render_html(run))
+    (out / "summary.txt").write_text(text_summary(run), encoding="utf-8")
+    (out / "methods.txt").write_text(methods_text(run), encoding="utf-8")
+    (out / "report.html").write_text(render_html(run), encoding="utf-8")
 
 
 def write_manifest(run):
@@ -279,4 +279,4 @@ def write_manifest(run):
                      "tools": [r.summary() for r in qr.tool_results]} for qr in run.queries],
         "families": FAMILIES, "database_labels": DATABASES,
     }
-    (run.outdir / "manifest.json").write_text(json.dumps(man, indent=2, default=str))
+    (run.outdir / "manifest.json").write_text(json.dumps(man, indent=2, default=str), encoding="utf-8")

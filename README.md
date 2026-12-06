@@ -1,9 +1,14 @@
 # PathwayAgent
 
-PathwayAgent is a pathway enrichment tool for gene lists, ranked lists and differential-expression tables
-(mouse and human). It runs up to 14 enrichment tools at once (local engines, Enrichr, g:Profiler, Reactome,
-STRING, clusterProfiler, fgsea, Metascape) and combines their results into a cross-tool consensus: robust
-themes, key genes, and figures ready for publication.
+## PathwayAgent: AI-Assisted Pathway Analysis and Interpretation
+
+Pathway enrichment analysis is essential for interpreting large-scale genomic data and uncovering biological processes and molecular mechanisms underlying cellular phenotypes. However, different analytical methods and pathway databases can produce variable results, making comprehensive and reliable biological interpretation challenging.
+
+**PathwayAgent** is an integrated computational framework designed to streamline pathway enrichment analysis of gene lists, ranked gene lists, and differential expression tables for human and mouse datasets. It supports parallel execution of up to 14 established enrichment tools, including local enrichment engines, Enrichr, g:Profiler, Reactome, STRING, clusterProfiler, fgsea, and Metascape.
+
+By systematically comparing and integrating results across multiple tools and pathway databases, PathwayAgent identifies robust biological themes, key contributing genes, and complementary functional signatures while generating publication-ready visualizations.
+
+PathwayAgent supports two flexible modes: **standard analysis**, which executes established enrichment workflows without AI dependencies, and **AI-assisted analysis**, which leverages AI agents to facilitate workflow execution, result interpretation, and biological exploration. This unified framework enhances the comprehensiveness, reliability, reproducibility, and accessibility of pathway enrichment analysis.
 
 - **Website and documentation:** <https://helenhuangmath.github.io/PathwayAgent/> (introduction, installation,
   tutorial, user guide and Python API)
@@ -11,10 +16,12 @@ themes, key genes, and figures ready for publication.
   app runs on your own computer; start it by double-clicking `PathwayAgent.command` (macOS) or with
   `python -m pathwayagent serve`.
 - **Version:** 1.1.0 (changes in `CHANGELOG.md`). Latest published release:
-  [v1.0.1](https://github.com/helenhuangmath/PathwayAgent/releases/tag/v1.0.1), with installable
+  [v1.1.0](https://github.com/helenhuangmath/PathwayAgent/releases/tag/v1.1.0), with installable
   packages, a worked example, and checksums attached.
 
 A worked example on real data (three CD8 T cell gene modules, with Metascape) is in `TUTORIAL.md`.
+A human example that uses every tool (200 acute myeloid leukaemia genes) is in
+`docs/examples/test_AML_200genes/tutorial_aml.md`.
 
 ## What it produces
 
@@ -42,6 +49,48 @@ pair exceeds about 0.33, which is why a cross-tool consensus is needed at all.*
 
 More figures, with explanations, are in `TUTORIAL.md`. The images in `docs/figures/` are 300-dpi renders;
 every run writes a vector PDF beside each figure.
+
+### A human example: 200 acute myeloid leukaemia genes
+
+A second worked example runs a human gene list through every tool: 200 genes drawn from a curated
+pool of acute myeloid leukaemia (AML) genes. The list is a positive control, so the expected themes
+are known, and they come out on top. The figures below are from the plain-list run (eight
+over-representation tools).
+
+![AML consensus terms by theme](docs/examples/test_AML_200genes/figures/list_01_consensus_bar.png)
+
+*Figure 01. FLT3 signalling, the KEGG and WikiPathways AML pathways and myeloid differentiation lead
+the consensus. The lower themes are DisGeNET disease terms.*
+
+| Evidence per tool | Enrichment map of themes |
+|---|---|
+| ![AML evidence per tool](docs/examples/test_AML_200genes/figures/list_03_evidence_bubble.png) | ![AML theme network](docs/examples/test_AML_200genes/figures/list_02_theme_network.png) |
+
+*Figures 03 and 02. Left: Reactome terms are supported by six tools, KEGG and WikiPathways terms by
+four, DisGeNET terms by the two tools that cover that database. Right: the terms inside each theme,
+linked by shared hit genes.*
+
+| Key genes | Term landscape (GO biological process) |
+|---|---|
+| ![AML key genes](docs/examples/test_AML_200genes/figures/list_05_key_gene_bubble.png) | ![AML term landscape](docs/examples/test_AML_200genes/figures/list_08_landscape_GO_BP.png) |
+
+*Figures 05 and 08. Left: `RUNX1`, `CDKN2A`, `BCL2`, `CD34` and `FLT3` carry the most themes; `^` marks
+the genes of interest given in the project profile. Right: the significant GO terms on a fixed map of
+all terms.*
+
+The same genes were also run as a scored list and as a genome-wide ranked table, which brings in the
+rank-based tools. The table is simulated: the 200 genes were shifted upwards among all protein-coding
+genes.
+
+| Ranked table: evidence per tool | Ranked table: fgsea |
+|---|---|
+| ![AML ranked evidence](docs/examples/test_AML_200genes/figures/ranked_03_evidence_bubble.png) | ![AML fgsea](docs/examples/test_AML_200genes/figures/ranked_tool_fgsea_dotplot.png) |
+
+*Left: GSEA (`local_gsea`, `fgsea`), the rank-sum test and the two ordered tests agree on the leukaemia
+pathways. Right: the top terms of one tool.*
+
+The commands, the inputs and three single-file HTML reports are in
+[`docs/examples/test_AML_200genes/`](docs/examples/test_AML_200genes/tutorial_aml.md).
 
 PathwayAgent is research software. The core package is usable, tested offline, and documented,
 but the public repository should keep generated libraries, result folders, and local virtual environments
@@ -136,7 +185,9 @@ selected gene list. To run them, supply the selected genes as a list.
 | Pre-ranked GSEA | `local_gsea` (blitzGSEA), `fgsea` |
 | Rank tests | `local_mhg`, `gprofiler_ordered`, `local_rank` (Wilcoxon) |
 
-Background (`--universe`): the local tools, `gprofiler`, `gprofiler_ordered`, `enrichr` (through
+Background: without `--universe`, the local and R tools test against all protein-coding genes of the
+organism's reference genome annotation (MGI for mouse, HGNC for human); the web services keep their own
+default. With `--universe`, the local tools, `gprofiler`, `gprofiler_ordered`, `enrichr` (through
 Enrichr's background endpoint), `string`, `clusterprofiler`, `clusterprofiler_go`, `reactomepa` and `fgsea`
 test against the genes you supply. `reactome` and an imported `metascape` result do not: they use their
 own background. When a background is

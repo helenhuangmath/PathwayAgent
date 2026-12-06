@@ -82,7 +82,7 @@ def test_429_still_fails_after_the_retry_budget(monkeypatch):
 
 def _ctx_with_background(lib, mapper, genes):
     """A list of `genes` plus one gene that is outside the background (it has a human ortholog)."""
-    first = [g for g in lib.genes[lib.default_universe(["HALLMARK"])]][:3000]
+    first = [g for g in lib.genes[lib.annotated_genes(["HALLMARK"])]][:3000]
     outside = next(g for g in lib.genes if g not in first and g not in genes and mapper.ortholog.get(g)
                    and mapper.map_one(g)[0] == g)
     uni = sorted(set(first) | set(genes))
@@ -158,7 +158,7 @@ def test_string_with_background_sends_background_string_identifiers(lib, mapper,
 
 def test_gprofiler_ordered_caps_the_ranking_and_splits_the_evidence(lib, calls):
     from pathwayagent.adapters import web
-    genes = list(lib.genes[lib.default_universe(["GO_BP"])][:12000])
+    genes = list(lib.genes[lib.annotated_genes(["GO_BP"])][:12000])
     scores = {g: float(len(genes) - i) for i, g in enumerate(genes)}
     q = QueryInput("de", genes, raw_genes=genes, scores=scores)
     _, ctx = make_ctx([q], tools=["gprofiler_ordered"], databases=["GO_BP"])
@@ -218,7 +218,7 @@ def test_gene_table_keeps_polymorphic_pseudogenes(monkeypatch, tmp_path):
 def test_local_gsea_scores_all_databases_in_one_call_with_fdr_per_database(lib, monkeypatch):
     from pathwayagent.adapters import local
     from pathwayagent.core import stats
-    genes = list(lib.genes[lib.default_universe(["HALLMARK", "KEGG"])][:3000])
+    genes = list(lib.genes[lib.annotated_genes(["HALLMARK", "KEGG"])][:3000])
     rng = np.random.default_rng(0)
     q = QueryInput("de", genes, raw_genes=genes, scores={g: float(s) for g, s in zip(genes, rng.normal(size=3000))})
     _, ctx = make_ctx([q], tools=["local_gsea"], databases=["HALLMARK", "KEGG"])

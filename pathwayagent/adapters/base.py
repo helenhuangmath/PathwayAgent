@@ -23,6 +23,13 @@ class RunContext:
     universe_idx: np.ndarray                 # gene columns of the universe
     universe_symbols: set = field(default_factory=set)
     user_universe: bool = False              # True when the user supplied a background
+    universe_kind: str = "annotated"         # "user", "protein_coding" (default) or "annotated" (fallback)
+
+    @property
+    def explicit_universe(self) -> bool:
+        """True when the R tools that have their own annotation are given the background: a user
+        background, or the default protein-coding one. (The web services get a user background only.)"""
+        return self.user_universe or self.universe_kind == "protein_coding"
 
     @property
     def organism(self) -> str:

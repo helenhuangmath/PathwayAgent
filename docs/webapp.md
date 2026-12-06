@@ -2,8 +2,9 @@
 
 ## Web app
 
-The [Launch web app](launch.md) page opens the app when it is running, and on macOS
-`PathwayAgent.command` starts it with a double-click. From a terminal:
+The [Launch web app](launch.md) page opens the app when it is running. A double-click starts it:
+`PathwayAgent.command` on macOS, `PathwayAgent.bat` on Windows. Both install PathwayAgent on first
+use. From a terminal:
 
 ```bash
 pathwayagent serve                      # opens http://127.0.0.1:8765
@@ -25,7 +26,9 @@ Under **Background & advanced options** the form also takes the background unive
 FDR, deadline, genes of interest, pathways of interest (comma-separated words or phrases; matching
 consensus terms are flagged) and a project note that is printed in the report.
 
-The server runs on your machine and listens on `127.0.0.1` by default. Web-service tools still send
+The server runs on your machine and listens on `127.0.0.1` by default. If the port is taken by another
+program it uses the next free one and prints the address; if PathwayAgent is already running on the
+port, a second `serve` opens that one and exits. Web-service tools still send
 genes to their providers unless **local only** is selected.
 
 ## REST API

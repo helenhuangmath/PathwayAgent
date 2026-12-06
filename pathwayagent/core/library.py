@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from ..config import library_path
+from ..config import PROTEIN_CODING_TYPES, library_path
 
 _lock = threading.Lock()
 
@@ -54,9 +54,9 @@ class GeneSetLibrary:
         hm = self.sets["database"] == "HALLMARK"
         self.sets.loc[hm, "name"] = [hallmark_name(x) for x in self.sets.loc[hm, "set_id"]]
         self.matrix = sparse.load_npz(path / "membership.npz").tocsr().astype(np.float32)
-        self.genes = np.array((path / "gene_index.txt").read_text().split("\n"))
+        self.genes = np.array((path / "gene_index.txt").read_text(encoding="utf-8").split("\n"))
         self.gene_pos = {g: i for i, g in enumerate(self.genes)}
-        self.manifest = json.loads((path / "manifest.json").read_text())
+        self.manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
         self.set_pos = {s: i for i, s in enumerate(self.sets["set_id"])}
         self.key_pos = {}
         for i, k in enumerate(self.sets["term_key"]):
@@ -67,15 +67,31 @@ class GeneSetLibrary:
             self.name_pos.setdefault((db, nm), i)
             self.compact_pos.setdefault((db, compact_name(nm)), i)
         self._annotated = np.asarray(self.matrix.sum(axis=0)).ravel() > 0
+        self._protein_coding = None
 
     # ── selection helpers ──────────────────────────────────────────────
     def db_rows(self, databases) -> np.ndarray:
         return np.where(self.sets["database"].isin(list(databases)).values)[0]
 
-    def default_universe(self, databases) -> np.ndarray:
+    def annotated_genes(self, databases) -> np.ndarray:
         """Gene columns annotated in any set of the selected databases (Enrichr-style)."""
         rows = self.db_rows(databases)
         return np.where(np.asarray(self.matrix[rows].sum(axis=0)).ravel() > 0)[0]
+
+    def protein_coding_genes(self) -> np.ndarray:
+        """Gene columns of the protein-coding genes of the organism's genome annotation: the default
+        background. Empty when the gene table has no usable `feature_type` column (a library built by
+        another tool); the caller then falls back to the annotated genes."""
+        if self._protein_coding is None:
+            idx = np.array([], dtype=int)
+            types = PROTEIN_CODING_TYPES.get(self.organism)
+            gpath = self.path / "genes.parquet"
+            if types and gpath.exists():
+                g = pd.read_parquet(gpath)
+                if "feature_type" in g.columns:
+                    idx = np.sort(self.gene_indices(g.loc[g["feature_type"].isin(types), "symbol"]))
+            self._protein_coding = idx
+        return self._protein_coding
 
     def gene_indices(self, symbols) -> np.ndarray:
         return np.array([self.gene_pos[g] for g in symbols if g in self.gene_pos], dtype=int)

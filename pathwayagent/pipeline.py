@@ -17,7 +17,7 @@ import pandas as pd
 
 from .adapters import PLANNED, REGISTRY
 from .adapters.base import RunContext
-from .config import RESULTS_DIR
+from .config import ORGANISMS, RESULTS_DIR
 from .consensus.keygenes import key_genes, theme_fragility
 from .consensus.score import consensus, stability
 from .consensus.themes import build_themes
@@ -143,13 +143,44 @@ def prepare(request: AnalysisRequest) -> tuple[RunContext, list[str]]:
             if n_out:
                 warnings.append(f"[{q.name}] {n_out} of {len(q.genes)} mapped genes are not in the background "
                                 f"and are not tested by the tools that use it")
+        kind = "user"
     else:
-        uni = lib.default_universe(request.databases)
         user_uni = False
-        warnings.append("No background universe supplied: using all genes annotated in the selected "
-                        "databases (Enrichr-style). Supplying the detected/expressed genes is recommended.")
-    ctx = RunContext(request, lib, mapper, uni, set(lib.genes[uni].tolist()), user_uni)
+        uni = lib.protein_coding_genes()
+        if len(uni) >= MIN_UNIVERSE:
+            kind = "protein_coding"
+            warnings.append(f"No background universe supplied: using the {len(uni):,} protein-coding genes of "
+                            f"the {_genome(request.organism)}. Supplying the detected/expressed genes is "
+                            f"recommended.")
+            u_set = set(lib.genes[uni].tolist())
+            for q in request.queries:
+                n_out = sum(g not in u_set for g in q.genes)
+                if n_out:
+                    warnings.append(f"[{q.name}] {n_out} of {len(q.genes)} mapped genes are not protein-coding: "
+                                    f"they are outside the default background and are not tested by the tools "
+                                    f"that use it")
+        else:
+            # gene table without feature types (a library not built by `pathwayagent db build`)
+            kind = "annotated"
+            uni = lib.annotated_genes(request.databases)
+            warnings.append("No background universe supplied and the gene table of this library has no "
+                            "feature types: using all genes annotated in the selected databases "
+                            "(Enrichr-style). Supplying the detected/expressed genes is recommended.")
+    ctx = RunContext(request, lib, mapper, uni, set(lib.genes[uni].tolist()), user_uni, kind)
     return ctx, warnings
+
+
+def _genome(organism: str) -> str:
+    spec = ORGANISMS.get(organism, {})
+    return f"{spec.get('label', organism).lower()} genome annotation ({spec.get('gene_source', 'gene table')})"
+
+
+def universe_source(ctx: RunContext) -> str:
+    if ctx.universe_kind == "user":
+        return "user-supplied"
+    if ctx.universe_kind == "protein_coding":
+        return f"protein-coding genes of the {_genome(ctx.organism)}"
+    return "annotated genes of selected databases"
 
 
 def run_tools(tasks: list[tuple[QueryInput, str]], ctx: RunContext, deadline_s: float,
@@ -283,7 +314,7 @@ def run_analysis(request: AnalysisRequest, outdir: str | Path | None = None,
     timings["consensus_s"] = round(time.time() - t_cons, 2)
 
     run = RunResult(request, run_id, outdir, qresults, timings, len(ctx.universe_idx),
-                    "user-supplied" if ctx.user_universe else "annotated genes of selected databases",
+                    universe_source(ctx),
                     ctx.library.manifest, warnings, tools_ignoring_universe=ignoring,
                     project_note=" ".join(str(profile.get("background") or "").split()))
     if make_outputs:

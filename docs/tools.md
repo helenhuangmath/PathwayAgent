@@ -66,6 +66,18 @@ status `skipped`, `error` or `timeout`, and the run continues with the others.
 
 ## Background
 
+Without `--universe` the background is all protein-coding genes of the organism's reference genome
+annotation: MGI markers of feature type "protein coding gene" for mouse (GRCm39), HGNC genes "with
+protein product" for human (GRCh38). Immunoglobulin and T cell receptor gene segments count as
+protein-coding, as in the Ensembl/GENCODE class; so do human complex-locus genes and
+the mouse "polymorphic pseudogenes" (Mx1, Mx2, Oas1b, ...). The local tools, `clusterprofiler`,
+`clusterprofiler_go`, `reactomepa` and `fgsea` use this default. List genes that are not protein-coding
+(lncRNA, miRNA, pseudogenes) are then not tested by these tools, and the run says how many. The web
+services keep their own default: `gprofiler` its annotated genes, `enrichr` the genes of the chosen
+library, `string` the whole STRING proteome. As before, each database is tested against the background
+genes it annotates. A library whose gene table has no feature types falls back to all genes annotated
+in the selected databases.
+
 `--universe` (API: `universe`) gives the background genes. Not every tool can apply it.
 
 | Applies the user background | Uses its own background |
@@ -75,8 +87,7 @@ status `skipped`, `error` or `timeout`, and the run continues with the others.
 `enrichr` sends the list and the background to Enrichr's background endpoint (speedrichr); for mouse
 input the human-symbol libraries receive the human orthologs of both. `string` maps the background to
 STRING protein ids and sends them as `background_string_identifiers`. Both test only the list genes that
-are in the background, as the local tools do. Without a background, `enrichr` tests against the genes of
-the chosen library and `string` against the whole STRING proteome.
+are in the background, as the local tools do.
 
 When a background is supplied and a tool of the right-hand column ran, the run prints a warning that
 names it; the same sentence is in `summary.txt`, the HTML report and `methods.txt`, and

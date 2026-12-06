@@ -1,7 +1,8 @@
 #!/bin/bash
 # PathwayAgent launcher. Double-click this file on macOS (or run `bash PathwayAgent.command` on
-# Linux) to start the local web app and open it in the browser. On first use it creates a Python
-# environment in .venv/ and builds the gene-set library; later starts take a few seconds.
+# Linux; on Windows double-click PathwayAgent.bat) to start the local web app and open it in the
+# browser. On first use it creates a Python environment in .venv/ and builds the gene-set library;
+# later starts take a few seconds.
 #
 # Environment variables: PATHWAYAGENT_PORT (default 8765), PATHWAYAGENT_PYTHON (Python 3.11+ to
 # create the environment with), and the PATHWAYAGENT_* paths described in docs/INSTALL.md.
@@ -36,7 +37,10 @@ fi
 # First use: create the environment and install the package.
 if [ ! -x .venv/bin/python ]; then
     PY=""
-    for cand in "${PATHWAYAGENT_PYTHON}" python3.12 python3.11 python3.13 python3; do
+    # Terminal started by a double-click may not have Homebrew or python.org on PATH: try their folders too.
+    for cand in "${PATHWAYAGENT_PYTHON}" python3.12 python3.11 python3.13 python3 \
+                /opt/homebrew/bin/python3 /usr/local/bin/python3 \
+                /Library/Frameworks/Python.framework/Versions/3.1[123]/bin/python3; do
         [ -n "${cand}" ] || continue
         if command -v "${cand}" >/dev/null 2>&1 &&
            "${cand}" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
@@ -47,6 +51,7 @@ if [ ! -x .venv/bin/python ]; then
     if [ -z "${PY}" ]; then
         echo "Python 3.11 or newer was not found. Install it from https://www.python.org/downloads/"
         echo "and start this launcher again."
+        [ "$(uname)" = Darwin ] && open "https://www.python.org/downloads/"
         pause_and_exit 1
     fi
     echo "First start: installing PathwayAgent into .venv/ with $(${PY} --version) (a few minutes) ..."

@@ -27,7 +27,7 @@ import yaml
 def load_profile(path: str | Path | None) -> dict:
     if not path:
         return {}
-    d = yaml.safe_load(Path(path).read_text()) or {}
+    d = yaml.safe_load(Path(path).read_text(encoding="utf-8-sig")) or {}
     d.setdefault("genes_of_interest", [])
     d.setdefault("pathways_of_interest", [])
     d.setdefault("background", "")

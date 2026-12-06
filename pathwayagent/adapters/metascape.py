@@ -105,11 +105,11 @@ def run_msbio(q: QueryInput, organism: str) -> Path:
     if (out / _GO_ALL).exists():
         return out
     work.mkdir(parents=True, exist_ok=True)
-    (work / "genes.csv").write_text("Gene\n" + "\n".join(q.genes) + "\n")
+    (work / "genes.csv").write_text("Gene\n" + "\n".join(q.genes) + "\n", encoding="utf-8")
     inside = f"/data/pathwayagent/{tag}"
     job = {"input": f"{inside}/genes.csv", "output": f"{inside}/output", "single": True,
            "source_tax_id": "mouse" if organism == "mmusculus" else "human"}
-    (work / "run.job").write_text(json.dumps(job) + "\n")
+    (work / "run.job").write_text(json.dumps(job) + "\n", encoding="utf-8")
     cmd = ["docker", "exec", "-w", "/home/meta_test", MSBIO_CONTAINER, "/home/meta_test/mylib/ms/msbio.py",
            "--license=/license", f"{inside}/run.job"]
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=MSBIO_TIMEOUT)

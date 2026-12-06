@@ -1,6 +1,31 @@
 # Changelog
 
-## 1.1.0 (2026-12-03)
+## Unreleased
+
+- **The web app starts on Windows and on any Mac.** `PathwayAgent.bat` is a double-click launcher for
+  Windows, the counterpart of `PathwayAgent.command`: it creates the environment on first use, builds
+  the library and starts the app. The macOS launcher also looks for Python in the Homebrew and
+  python.org folders and opens the download page when none is found. Not yet run on a Windows machine;
+  the CI job `cross-platform` installs the package and runs the smoke test on Windows and macOS.
+- **`serve` handles a busy port.** If PathwayAgent already runs on the port, a second `serve` opens it in
+  the browser and exits. If another program holds the port, `serve` takes the next free one and prints
+  the address. With `--host 0.0.0.0` the browser opens `127.0.0.1`.
+- **Portability fixes.** Text files are read and written as UTF-8 on every system (before, Windows used
+  its code page, which fails on the symbols in the report). The command line prints its progress symbols
+  on a Windows console. `Rscript` is taken from `PATH` when `PATHWAYAGENT_RSCRIPT` is not set (before,
+  only `/usr/local/bin/Rscript`). A background or profile file saved with a byte-order mark is accepted.
+- **Default background: all protein-coding genes.** Without `--universe`, the background is the
+  protein-coding genes of the organism's reference genome annotation (mouse: MGI feature types "protein
+  coding gene", "gene segment" and "polymorphic pseudogene"; human: HGNC locus types "gene with protein
+  product", "immunoglobulin gene", "T cell receptor gene" and "complex locus constituent"). Before, it was every gene annotated in the selected databases. The local tools,
+  `clusterprofiler` and `fgsea` use it; `clusterprofiler_go` and `reactomepa` now receive it too (before,
+  they used their own annotation as background when no background was supplied). The web services keep
+  their own default. List genes that are not protein-coding are outside the default background; the run
+  warns how many per list. A library without feature types in its gene table falls back to the annotated
+  genes. `GeneSetLibrary.default_universe()` is renamed `annotated_genes()`; `protein_coding_genes()` is
+  new. `PROTEIN_CODING_TYPES` in `config.py` holds the feature types.
+
+## 1.1.0 
 
 Package metadata, citation and the Python API reference use 1.1.0. The latest published GitHub
 release is still v1.0.1 until v1.1.0 is tagged.
@@ -40,11 +65,6 @@ release is still v1.0.1 until v1.1.0 is tagged.
   `PATHWAYAGENT_R_WORKERS` overrides). With 2 the last R task of a three-list run passed the 60 s deadline.
 - **Nothing mapped.** When no input gene maps to the organism, the command writes its report and then
   ends with an error and exit code 1 (before: exit code 0).
-
-### Fixed in the 2026-12-02 round (see `debug_120126.txt`)
-
-Behaviour that changed:
-
 - `local_gsea` works again with blitzgsea 1.3.54 and is reproducible: it runs in a single process with a fixed seed, one list at a time.
 - A genome-wide ranked table (1,000 or more ranked genes) is no longer tested by the over-representation tools; they are reported as `skipped` with the reason. Consensus results for DE tables change accordingly.
 - Ranked lists with unmapped genes no longer break the web tools.
@@ -58,7 +78,7 @@ Behaviour that changed:
 - New optional extra `landscape` (scikit-learn); `blitzgsea>=1.3.54,<1.4`.
 - Documentation: the ROBUST rule is stated as coded; DE-table ranking, background handling, 220-dpi previews.
 
-## 1.0.1 (2026-11-12)
+## 1.0.1 
 
 ### Added
 

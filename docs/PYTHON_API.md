@@ -63,7 +63,7 @@ Use at least 1,000 mapped, background-covered genes for GSEA; partial rankings c
 |---|---|---|
 | `queries` | Required | List of `QueryInput` objects; use distinct names |
 | `organism` | `"mmusculus"` | `"mmusculus"`, `"hsapiens"`, or `"auto"`; explicit selection is recommended |
-| `universe` | `None` | Background gene symbols/IDs; supply measured/expressed genes when available |
+| `universe` | `None` | Background gene symbols/IDs; `None` uses all protein-coding genes of the organism. Supply measured/expressed genes when available |
 | `databases` | All configured databases | List of database keys, such as `"HALLMARK"`, `"GO_BP"`, `"REACTOME"` |
 | `tools` | Standard preset | List of adapter names; use `list(PRESETS["quick"])` for local tools |
 | `min_size`, `max_size` | `10`, `500` | Gene-set size bounds |

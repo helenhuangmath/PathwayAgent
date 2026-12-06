@@ -77,7 +77,7 @@ pathwayagent run lists.csv --lists TEX_G1 TEX_G2 --preset everything \
 | `--tools` | | Comma-separated tool names. Overrides `--preset`. |
 | `--db` | all eight | Comma-separated databases: `GO_BP`, `GO_MF`, `GO_CC`, `KEGG`, `REACTOME`, `WIKIPATHWAYS`, `HALLMARK`, `DISGENET`. |
 | `--lists` | every list | Analyse only these list names from a multi-column file. |
-| `--universe` | all annotated genes | File with the background genes. Recommended. Not every tool applies it: see [Tools and presets](tools.md#background). |
+| `--universe` | all protein-coding genes of the organism | File with the background genes. Recommended. Not every tool applies it: see [Tools and presets](tools.md#background). |
 | `--profile` | | Project profile YAML: `genes_of_interest` (marked in `key_genes.tsv` and figure 05), `pathways_of_interest` (substrings; matching terms get `pathway_of_interest` in `consensus_terms.tsv` and are listed in `summary.txt` and the report) and `background`, a free-text note about the experiment that is printed in the summary and the report. The note is not a gene universe. |
 | `--out` | `results/<timestamp>` | Output directory. Use a fresh one per run. |
 | `--min-size`, `--max-size` | `10`, `500` | Gene-set size bounds. |

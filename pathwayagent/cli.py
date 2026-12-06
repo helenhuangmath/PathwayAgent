@@ -64,7 +64,7 @@ def cmd_run(a):
     if a.universe:
         if not Path(a.universe).is_file():
             sys.exit(f"error: background file not found: {a.universe}")
-        universe = [x.strip() for x in Path(a.universe).read_text().replace(",", "\n").split() if x.strip()]
+        universe = [x.strip() for x in Path(a.universe).read_text(encoding="utf-8-sig").replace(",", "\n").split() if x.strip()]
         if not universe:
             sys.exit(f"error: No genes found in the background file {a.universe}")
     tools = a.tools.split(",") if a.tools else PRESETS[a.preset]
@@ -84,7 +84,7 @@ def cmd_run(a):
         sys.exit(f"error: {exc}")
     print(f"\nReport: {run.outdir / 'report.html'}\nSummary: {run.outdir / 'summary.txt'}")
     if a.print_summary:
-        print((run.outdir / "summary.txt").read_text())
+        print((run.outdir / "summary.txt").read_text(encoding="utf-8"))
     if all(not q.genes for q in run.request.queries):
         # the report is written (it shows the mapping table), but nothing was tested: not a success
         sys.exit(f"error: none of the input genes could be mapped to {run.request.organism} symbols, so "
@@ -121,7 +121,7 @@ def cmd_db(a):
         for org in ORGANISMS:
             p = library_path(org) / "manifest.json"
             if p.exists():
-                m = json.loads(p.read_text())
+                m = json.loads(p.read_text(encoding="utf-8"))
                 print(f"{org}: built {m['built']}, MSigDB {m.get('msigdb_release')}")
                 for db, n in m["n_sets"].items():
                     print(f"   {db:<14} {n:>6} sets")
@@ -147,7 +147,17 @@ def cmd_serve(a):
     serve(port=a.port, open_browser=not a.no_browser, host=a.host)
 
 
+def _utf8_console():
+    """Progress lines use symbols (✓, ✗) that a Windows console in a legacy code page cannot encode."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv=None):
+    _utf8_console()
     p = argparse.ArgumentParser(prog="pathwayagent", description="Fast multi-tool pathway analysis with consensus")
     sub = p.add_subparsers(dest="cmd", required=True)
 

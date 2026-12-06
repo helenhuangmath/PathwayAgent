@@ -16,7 +16,7 @@ from scipy import sparse
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="pathwayagent-package-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pathwayagent-package-", ignore_cleanup_errors=True) as tmp:
         root = Path(tmp)
         os.environ["PATHWAYAGENT_LIBRARY"] = str(root / "library")
         os.environ["PATHWAYAGENT_RESULTS"] = str(root / "results")
