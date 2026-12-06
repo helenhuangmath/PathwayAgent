@@ -56,8 +56,8 @@ nav:
       - Python API: PYTHON_API.md
       - Small worked example: WORKED_EXAMPLE.md
   - About:
+      - Project overview: about.md
       - Changelog: changelog.md
-      - Citation, license, contact: about.md
 
 # Maintainer notes: built and reachable by URL, but kept out of the sidebar.
 not_in_nav: |

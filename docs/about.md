@@ -1,4 +1,15 @@
-# Citation, license, contact
+# About PathwayAgent
+
+PathwayAgent analyzes gene lists, ranked gene lists, and differential
+expression tables from human and mouse datasets. It compares results from up
+to 14 enrichment tools to identify pathways supported across tools, group
+related pathways into themes, and highlight the genes that contribute to
+those themes.
+
+PathwayAgent supports standard analysis and AI-assisted workflows. It is
+available through the command line, the [Python API](PYTHON_API.md), and a
+[local web app](webapp.md). The [tutorial](tutorial.md) shows how to run an
+analysis and interpret the results.
 
 ## Citation
 
